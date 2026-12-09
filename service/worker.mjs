@@ -25,6 +25,21 @@ async function pruneExpired(bucket,now) {
   const expired = objects.filter(o=>Number(o.key.slice(7,20))+RETENTION <= now);
   if (expired.length) await bucket.delete(expired.map(o=>o.key));
 }
+function decodeKey(text) {
+  return Uint8Array.from(atob(text.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+}
+async function verifyPublication(request,id,revision) {
+  const proof = /^([\w-]{87})\.([\w-]{86})\.([a-f0-9]{64})$/.exec(request.headers.get("X-Lesson-Proof") || "");
+  if (!proof || !/^(?:new|[a-f0-9]{32})$/.test(revision)) return null;
+  try {
+    const raw = decodeKey(proof[1]);
+    const fingerprint = new Uint8Array(await crypto.subtle.digest("SHA-256",raw));
+    if (Array.from(fingerprint,b=>b.toString(16).padStart(2,"0")).join("") !== id) return null;
+    const key = await crypto.subtle.importKey("raw",raw,{name:"ECDSA",namedCurve:"P-256"},false,["verify"]);
+    const message = new TextEncoder().encode(["bukvokrug-live-v1",id,revision,proof[3]].join("\n"));
+    return await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key,decodeKey(proof[2]),message) ? proof[3] : null;
+  } catch {return null;}
+}
 export default {
   async fetch(request,env,ctx) {
     const url = new URL(request.url);
@@ -37,18 +52,33 @@ export default {
     const reply = (status,body=null) => new Response(body,{status,headers});
     if (!url.pathname.startsWith(api)) return reply(404);
     if (request.method === "OPTIONS") {
-      headers.set("Access-Control-Allow-Methods","GET, POST, OPTIONS");
-      headers.set("Access-Control-Allow-Headers","Content-Type");
+      headers.set("Access-Control-Allow-Methods","GET, HEAD, POST, OPTIONS");
+      headers.set("Access-Control-Allow-Headers","Content-Type, X-Lesson-Proof, X-Lesson-Revision");
       return reply(204);
     }
     const now = Date.now();
-    if (request.method === "POST" && url.pathname === api) {
+    const live = /^\/api\/lessons\/live\/([a-f0-9]{64})$/.exec(url.pathname);
+    if (request.method === "POST" && (url.pathname === api || live)) {
       if (!origins.has(origin)) return reply(403);
       if (request.headers.get("Content-Type")?.split(";")[0] !== "application/octet-stream") return reply(415);
       const length = Number(request.headers.get("Content-Length"));
       if (!Number.isSafeInteger(length) || length < 32) return reply(400);
       if (length > MAX_BYTES) return reply(413);
+      let conditions;
+      if (live) {
+        const revision = request.headers.get("X-Lesson-Revision");
+        const checksum = await verifyPublication(request,live[1],revision);
+        if (!checksum) return reply(403);
+        const onlyIf = new Headers(revision === "new" ? {"If-None-Match":"*"} : {"If-Match":'"'+revision+'"'});
+        conditions = {sha256:checksum,onlyIf};
+      }
       if (!await reserveUpload(env.BUCKET,length,now)) return reply(429);
+      if (live) {
+        const object = await env.BUCKET.put("permanent/"+live[1],request.body,conditions);
+        if (!object) return reply(409);
+        headers.set("Content-Type","application/json");
+        return reply(200,JSON.stringify({revision:object.etag}));
+      }
       const id = now+"-"+crypto.randomUUID();
       await env.BUCKET.put("lesson/"+id,request.body);
       ctx.waitUntil(pruneExpired(env.BUCKET,now));
@@ -56,11 +86,14 @@ export default {
       return reply(201,JSON.stringify({id,expires:now+RETENTION}));
     }
     const match = /^\/api\/lessons\/(\d{13}-[a-f0-9-]{36})$/.exec(url.pathname);
-    if (!match || request.method !== "GET") return reply(404);
-    if (Number(match[1].slice(0,13))+RETENTION <= now) return reply(410);
-    const object = await env.BUCKET.get("lesson/"+match[1]);
+    if ((!match && !live) || !["GET","HEAD"].includes(request.method)) return reply(404);
+    if (match && Number(match[1].slice(0,13))+RETENTION <= now) return reply(410);
+    const key = live ? "permanent/"+live[1] : "lesson/"+match[1];
+    const object = request.method === "HEAD" ? await env.BUCKET.head(key) : await env.BUCKET.get(key);
     if (!object) return reply(404);
+    headers.set("Access-Control-Expose-Headers","X-Lesson-Revision");
+    headers.set("X-Lesson-Revision",object.etag);
     headers.set("Content-Length",String(object.size));
-    return reply(200,object.body);
+    return reply(200,request.method==="HEAD" ? null : object.body);
   }
 };

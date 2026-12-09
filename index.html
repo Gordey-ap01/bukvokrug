@@ -7,11 +7,11 @@
   <meta name="description" content="Буквокруг — упражнение для чтения с вращающимися буквами на экране, проекторе и планшете. Gordey_ap01">
   <title>Буквокруг — тренажёр чтения · Gordey_ap01</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%237653cd'/%3E%3Ctext x='14' y='47' font-size='46' font-weight='bold' font-family='sans-serif' fill='white'%3EБ%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="app.css?v=3">
+  <link rel="stylesheet" href="app.css?v=4">
   <script defer src="vendor/qrcode.js"></script>
-  <script defer src="lesson.js"></script>
+  <script defer src="lesson.js?v=4"></script>
   <script defer src="background.js?v=3"></script>
-  <script defer src="app.js?v=3"></script>
+  <script defer src="app.js?v=4"></script>
 </head>
 <body>
   <header class="topbar"><div class="topinner">
@@ -22,7 +22,10 @@
   <main>
     <section id="trainerView" aria-labelledby="heading">
       <div class="intro"><div><h1 id="heading">Вращающиеся буквы</h1><p>Читай текст вслух, пока буквы кружатся на своих местах.</p></div>
-        <div class="introactions"><button id="compose" class="outline"><i data-icon="edit"></i>Ввести свой текст</button><button id="present" class="outline"><i data-icon="projector"></i>Режим проектора</button><button id="shareLesson" class="primary"><i data-icon="link"></i>Ссылка на занятие</button></div>
+        <div class="introactions">
+          <button id="present" class="projector-button"><span class="projector-icon"><i data-icon="expand"></i></span><span class="projector-copy"><strong>На весь экран</strong><small>Режим проектора</small></span></button>
+          <div class="secondary-actions"><button id="compose" class="outline"><i data-icon="edit"></i>Свой текст</button><button id="shareLesson" class="outline"><i data-icon="link"></i>Ссылка на занятие</button></div>
+        </div>
       </div>
       <div class="workspace">
         <section class="reader" id="reader" aria-label="Поле для чтения">
@@ -35,9 +38,9 @@
           </div>
           <div class="transport">
             <div class="playgroup"><button id="play" class="primary"><i data-icon="play"></i><span>Начать</span></button>
-              <button id="restart" class="iconbtn" aria-label="Начать с первой строфы" title="Начать с первой строфы"><i data-icon="restart"></i></button></div>
-            <div class="pager"><button class="iconbtn" id="prev" title="Предыдущая строфа" aria-label="Предыдущая строфа"><i data-icon="left"></i></button><span id="pageLabel" aria-live="polite"></span><button class="iconbtn" id="next" title="Следующая строфа" aria-label="Следующая строфа"><i data-icon="right"></i></button></div>
-            <button id="exitProjector" class="outline" hidden><i data-icon="minimize"></i><span>Выйти</span></button>
+              <button id="restart" class="player-tool" aria-label="Начать с первой строфы"><i data-icon="restart"></i><span>Сначала</span></button></div>
+            <div class="pager"><button class="player-tool" id="prev" aria-label="Предыдущая строфа"><i data-icon="left"></i><span>Назад</span></button><span id="pageLabel" aria-live="polite"></span><button class="player-tool" id="next" aria-label="Следующая строфа"><i data-icon="right"></i><span>Дальше</span></button></div>
+            <div class="screen-tools"><button id="expandShared" class="player-tool" hidden><i data-icon="expand"></i><span>На весь экран</span></button><button id="exitProjector" class="player-tool" hidden><i data-icon="minimize"></i><span>Выйти</span></button></div>
           </div>
         </section>
         <aside class="settings" aria-labelledby="settingsTitle">
@@ -69,7 +72,7 @@
   <footer><span class="footbrand">Буквокруг</span><span class="author">Gordey_ap01</span></footer>
   <dialog id="guide" aria-labelledby="guideTitle"><div class="dialogtop"><h2 id="guideTitle">Как заниматься</h2><button class="close iconbtn" aria-label="Закрыть"><i data-icon="x"></i></button></div>
     <ol class="guide"><li><strong>Выберите текст</strong><p>Откройте стихотворение из библиотеки или введите свой текст. Пустая строка отделяет одну строфу от другой.</p></li><li><strong>Запустите вращение</strong><p>Нажмите «Начать» и предложите ребёнку прочитать строки вслух. Скорость, размер и ритм можно менять во время чтения.</p></li><li><strong>Переключайте строфы</strong><p>Стрелки листают текст, а кнопка паузы останавливает буквы. Для показа на большом экране включите «Режим проектора».</p></li></ol>
-    <details><summary>Как оформить занятие</summary><p>В «Оформлении» можно выбрать цвета и яркость, поставить своё фото или видео на фон. Видео играет без звука вместе с буквами. Нажмите на нужную букву в тексте, чтобы изменить только её размер. Черновики хранятся в этом браузере. Кнопка «Ссылка на занятие» создаёт отдельную копию для другого устройства.</p></details>
+    <details><summary>Как оформить занятие</summary><p>В «Оформлении» можно выбрать цвета и яркость, поставить своё фото или видео на фон. Видео играет без звука вместе с буквами. Нажмите на нужную букву в тексте, чтобы изменить только её размер. Черновики хранятся в этом браузере. В окне «Ссылка на занятие» можно опубликовать текущий вариант по постоянному QR-коду или сделать отдельную копию на 90 дней.</p></details>
     <p class="keyhint"><kbd>Пробел</kbd> пауза <kbd>←</kbd><kbd>→</kbd> строфы <kbd>Esc</kbd> выход</p>
     <details><summary>Примеры из видео</summary><p>В обоих роликах упражнение начинается с 00:00. «Лесные жители» — 19798722939637.mp4. «Ворона и пион» — 19798729231093.mp4. В кадре указано @minrazvit.</p></details>
   </dialog>
@@ -86,8 +89,9 @@
     <div class="editactions"><button id="letterReset" class="textbutton">Сбросить размер</button><button id="letterDone" class="primary">Готово</button></div>
   </dialog>
   <dialog id="shareDialog" aria-labelledby="shareTitle"><div class="dialogtop"><h2 id="shareTitle">Ссылка на занятие</h2><button class="close iconbtn" aria-label="Закрыть"><i data-icon="x"></i></button></div>
+    <fieldset class="share-options"><legend class="sr">Вид ссылки</legend><label><input type="radio" name="linkKind" value="permanent" checked>Постоянный QR-код</label><label><input type="radio" name="linkKind" value="copy">Копия на 90 дней</label></fieldset>
     <p id="shareSummary"></p>
-    <p class="muted" id="shareHint">Текст, фон и настройки будут доступны по ссылке 90 дней. На планшете занятие откроется без входа.</p>
+    <p class="muted" id="shareHint"></p>
     <div id="shareResult" hidden><canvas id="shareQR" role="img" aria-label="QR-код занятия"></canvas><label for="shareURL">Ссылка для планшета</label><input id="shareURL" type="url" readonly spellcheck="false"></div>
     <p id="shareStatus" role="status"></p><div class="editactions"><button id="makeLink" class="primary">Создать ссылку</button><button id="copyLink" class="primary" hidden>Скопировать ссылку</button></div>
   </dialog>

@@ -1,6 +1,6 @@
 "use strict";
 
-const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=3";
+const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=4";
 const lessonsAPI = "https://bukvokrug-gordey-ap01.diemhuong10041998.chatgpt.site/api/lessons";
 const mediaLimit = 64 * 1024 * 1024;
 const headerLimit = 512 * 1024 - 32;
@@ -11,7 +11,10 @@ if (isLessonLink()) document.documentElement.classList.add("opening-lesson");
 function keyToString(bytes) {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 }
-async function createLessonLink(snapshot,file,signal) {
+function stringToBytes(text) {
+  return Uint8Array.from(atob(text.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+}
+async function encryptLesson(snapshot,file,key) {
   if (file && file.size > mediaLimit) throw new Error("Для ссылки выберите фон размером до 64 МБ.");
   const info = {...snapshot,v:1,media:file ? {name:file.name,type:file.type} : null};
   const header = new TextEncoder().encode(JSON.stringify(info));
@@ -19,17 +22,85 @@ async function createLessonLink(snapshot,file,signal) {
   const length = new Uint8Array(4);
   new DataView(length.buffer).setUint32(0,header.length);
   const plain = new Blob([length,header,...(file ? [file] : [])]);
-  const key = await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = await crypto.subtle.encrypt({name:"AES-GCM",iv},key,await plain.arrayBuffer());
-  const response = await fetch(lessonsAPI,{method:"POST",body:new Blob([iv,encrypted],{type:"application/octet-stream"}),credentials:"omit",referrerPolicy:"no-referrer",signal});
+  return new Blob([iv,encrypted],{type:"application/octet-stream"});
+}
+async function uploadLesson(url,body,headers,signal) {
+  const response = await fetch(url,{method:"POST",body,headers,credentials:"omit",referrerPolicy:"no-referrer",signal});
   if (response.status === 413) throw new Error("Файл слишком большой для передачи. Выберите фон меньшего размера.");
   if (response.status === 429) throw new Error("Сегодня хранилище приняло слишком много занятий. Попробуйте позже.");
+  if (response.status === 409) throw new Error("Версия уже изменилась. Откройте окно ссылки заново, чтобы опубликовать свой вариант поверх последней версии.");
   if (!response.ok) throw new Error("Не удалось сохранить занятие. Попробуйте ещё раз.");
-  const result = await response.json();
+  return response.json();
+}
+async function createLessonLink(snapshot,file,signal) {
+  const key = await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt"]);
+  const body = await encryptLesson(snapshot,file,key);
+  const result = await uploadLesson(lessonsAPI,body,{},signal);
   if (!/^\d{13}-[a-f0-9-]{36}$/.test(result.id)) throw new Error("Сервис не подтвердил сохранение занятия.");
   const rawKey = new Uint8Array(await crypto.subtle.exportKey("raw",key));
   return {link:publicTrainer+sharePrefix+"1."+result.id+"."+keyToString(rawKey),expires:result.expires};
+}
+// IndexedDB can retain a non-exportable signing key across restarts. A read/write
+// transaction picks exactly one channel when two tabs create it simultaneously.
+function authorRecord(change) {
+  return new Promise((resolve,reject) => {
+    const open = indexedDB.open("bukvokrug-publisher",1);
+    open.onupgradeneeded = () => open.result.createObjectStore("channels");
+    open.onerror = () => reject(new Error("Браузер не смог открыть хранилище ключа. Разрешите хранение данных сайта."));
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction("channels",change ? "readwrite" : "readonly");
+      const store = tx.objectStore("channels"), read = store.get("main");
+      let value;
+      read.onsuccess = () => {
+        value = change ? change(read.result) : read.result;
+        if (change && value !== read.result) store.put(value,"main");
+      };
+      tx.oncomplete = () => {db.close();resolve(value);};
+      tx.onabort = () => {db.close();reject(new Error("Не удалось сохранить ключ управления в этом браузере."));};
+    };
+  });
+}
+async function sha256Hex(bytes) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  return Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("");
+}
+async function getOrCreateAuthor() {
+  const existing = await authorRecord();
+  if (existing) return existing;
+  const keys = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
+  const publicBytes = new Uint8Array(await crypto.subtle.exportKey("raw",keys.publicKey));
+  const candidate = {id:await sha256Hex(publicBytes),signingKey:keys.privateKey,publicKey:keyToString(publicBytes),
+    readKey:keyToString(crypto.getRandomValues(new Uint8Array(32))),revision:null};
+  return authorRecord(old=>old || candidate);
+}
+function permanentLink(author) {
+  // Keep the printed QR independent of frontend release numbers.
+  const url = new URL(publicTrainer);
+  url.search = "?view=lesson";url.hash = "lesson=2."+author.id+"."+author.readKey;
+  return url.href;
+}
+async function liveRevision(id,signal) {
+  const r = await fetch(lessonsAPI+"/live/"+id,{method:"HEAD",credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal});
+  if (r.status===404) return null;
+  const revision = r.headers.get("X-Lesson-Revision");
+  if (!r.ok || !revision) throw new Error("Не удалось проверить опубликованную версию. Проверьте подключение к интернету.");
+  return revision;
+}
+async function publishPermanent(author,revision,snapshot,file,signal) {
+  const key = await crypto.subtle.importKey("raw",stringToBytes(author.readKey),"AES-GCM",false,["encrypt"]);
+  const body = await encryptLesson(snapshot,file,key);
+  const digest = await sha256Hex(await body.arrayBuffer());
+  const previous = revision || "new";
+  const message = new TextEncoder().encode(["bukvokrug-live-v1",author.id,previous,digest].join("\n"));
+  const signature = new Uint8Array(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},author.signingKey,message));
+  const proof = [author.publicKey,keyToString(signature),digest].join(".");
+  const result = await uploadLesson(lessonsAPI+"/live/"+author.id,body,{"X-Lesson-Proof":proof,"X-Lesson-Revision":previous},signal);
+  if (!/^[0-9a-f]{32}$/.test(result.revision)) throw new Error("Сервис не подтвердил обновление занятия.");
+  await authorRecord(old=>old?.id===author.id ? {...old,revision:result.revision} : old);
+  return result.revision;
 }
 function validateLesson(info,mediaBytes) {
   const invalid = () => {throw new Error("Данные занятия повреждены или созданы в неподдерживаемой версии.");};
@@ -53,15 +124,17 @@ function validateLesson(info,mediaBytes) {
   } else if (mediaBytes || info.media !== null) invalid();
 }
 async function readLessonLink(hash,signal) {
-  const match = /^#lesson=1\.(\d{13}-[a-f0-9-]{36})\.([\w-]{43})$/.exec(hash);
+  const live = hash.startsWith("#lesson=2.");
+  const format = live ? /^#lesson=2\.([0-9a-f]{64})\.([\w-]{43})$/ : /^#lesson=1\.(\d{13}-[a-f0-9-]{36})\.([\w-]{43})$/;
+  const match = format.exec(hash);
   if (!match) throw new Error("Ссылка неполная. Скопируйте её целиком или отсканируйте QR-код.");
-  const r = await fetch(lessonsAPI+"/"+match[1],{credentials:"omit",referrerPolicy:"no-referrer",signal});
-  if (r.status===404 || r.status===410) throw new Error("Занятие недоступно или срок ссылки истёк. На исходном устройстве можно создать новую ссылку.");
+  const r = await fetch(lessonsAPI+(live ? "/live/" : "/")+match[1],{credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",signal});
+  if (r.status===404 || r.status===410) throw new Error(live ? "Постоянное занятие ещё не опубликовано или ссылка неполная." : "Занятие недоступно или срок ссылки истёк. На исходном устройстве можно создать новую ссылку.");
   if (!r.ok) throw new Error("Сервис временно недоступен. Попробуйте ещё раз.");
   if (Number(r.headers.get("Content-Length"))>mediaLimit+524288) throw new Error("Размер занятия превышает допустимый.");
   const bytes = new Uint8Array(await r.arrayBuffer());
   if (bytes.length<32 || bytes.length>mediaLimit+524288) throw new Error("Некорректный файл занятия.");
-  const raw = Uint8Array.from(atob(match[2].replaceAll("-","+").replaceAll("_","/")+"="),c=>c.charCodeAt(0));
+  const raw = stringToBytes(match[2]);
   const key = await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
   let clear;
   try {clear = await crypto.subtle.decrypt({name:"AES-GCM",iv:bytes.subarray(0,12)},key,bytes.subarray(12));}
@@ -72,7 +145,7 @@ async function readLessonLink(hash,signal) {
   const offset = headerSize+4;
   validateLesson(info,clear.byteLength-offset);
   const file = info.media ? new File([new Uint8Array(clear,offset)],info.media.name,{type:info.media.type}) : null;
-  return {info,file,id:match[1]};
+  return {info,file,id:match[1],live,revision:r.headers.get("X-Lesson-Revision")};
 }
 function showLessonQR(canvas,link) {
   const qr = qrcode(0,"M");

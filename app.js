@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const paths = {
+  expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
   link: '<path d="m10 13 4-4m-5 7-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 0 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)"/>',
   orbit: '<ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-38 12 12)"/><circle cx="12" cy="12" r="2"/><path d="M6 4c2-1 5 0 8 3m4 10c1 2 0 4-2 4"/>',
   books: '<path d="M3 5h4v15H3zM9 5h4v15H9zM14.8 5.5l3.8-.9 3.2 14.6-3.8.8z"/>',
@@ -212,8 +213,16 @@ async function enterProjector(native = true) {
   projected = true;document.body.classList.add("projecting");$("reader").classList.add("projected");$("exitProjector").hidden = false;
   document.querySelectorAll(".topbar,.intro,.settings,#texts,footer").forEach(el => {el.inert = true;});
   $("pageScroll").scrollTop = 0;$("pageScroll").focus({preventScroll:true});showControls();
+  syncExpandButton();
   try {if (native && $("reader").requestFullscreen) await $("reader").requestFullscreen();} catch { /* The in-page presentation remains available. */ }
 }
+function syncExpandButton() {
+  $("expandShared").hidden = !sharedView || !projected || !document.fullscreenEnabled || Boolean(document.fullscreenElement);
+}
+$("expandShared").onclick = async () => {
+  try {await $("reader").requestFullscreen();} catch {notify("Браузер показывает занятие в режиме проектора.");}
+  syncExpandButton();showControls();
+};
 function leaveProjector() {
   if (!projected) return;
   if (sharedView) {location.replace(location.href.split("#")[0]);return;}
@@ -315,7 +324,11 @@ $("present").onclick = enterProjector;$("exitProjector").onclick = leaveProjecto
 $("reader").addEventListener("pointermove",() => {if (projected) showControls();});
 $("reader").addEventListener("pointerdown",() => {if (projected) showControls();});
 $("reader").addEventListener("focusin",() => {if (projected) showControls();});
-document.addEventListener("fullscreenchange",() => {if (!document.fullscreenElement) leaveProjector();});
+document.addEventListener("fullscreenchange",() => {
+  syncExpandButton();
+  if (!document.fullscreenElement && !sharedView) leaveProjector();
+  else if (projected) showControls();
+});
 window.addEventListener("hashchange",() => {
   if (isLessonLink() || sharedView) {location.reload();return;}
   route();
@@ -350,53 +363,95 @@ document.addEventListener("keydown",e => {
   if (e.code === "Space" && !e.target.closest("button,a")) {e.preventDefault();if (!e.repeat) togglePlay();}
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {e.preventDefault();move(e.key === "ArrowRight" ? 1 : -1);}
 });
-let shareJob = null, lastShare = null;
+let shareJob = null, lastShare = null, sharePanelVersion = 0, publisher = null, publishedRevision = null;
+const permanentSelected = () => document.querySelector('input[name="linkKind"]:checked').value === "permanent";
 function currentSnapshot() {
   return {title:story.title,parts:story.parts,page,mode,level,speed,size,rhythm,sizes:letterSizes[story.id] || {},style:{...stageStyle.value}};
 }
 function displayLink(link) {
   $("shareURL").value = link;
   showLessonQR($("shareQR"),link);
-  $("shareResult").hidden = false;$("makeLink").hidden = true;$("copyLink").hidden = false;
-  $("shareStatus").textContent = "Отсканируйте QR-код камерой планшета или скопируйте ссылку.";
+  $("shareResult").hidden = false;$("makeLink").hidden = !permanentSelected();$("copyLink").hidden = false;
+  if (permanentSelected()) $("makeLink").textContent = "Обновить занятие";
+  $("shareStatus").textContent = permanentSelected() ? "QR-код уже создан. Нажмите «Обновить занятие», чтобы показать на планшете текущий текст и настройки." : "Отсканируйте QR-код камерой планшета или скопируйте ссылку.";
 }
-$("shareLesson").onclick = () => {
+async function prepareSharePanel() {
+  const generation = ++sharePanelVersion;
+  publisher = null;publishedRevision = null;
+  const permanent = permanentSelected();
   $("shareSummary").textContent = story.title;
   $("shareStatus").textContent = "";$("shareResult").hidden = true;$("copyLink").hidden = true;$("makeLink").hidden = false;
-  $("makeLink").disabled = false;
-  openDialog($("shareDialog"));
+  $("makeLink").textContent = permanent ? "Создать постоянную ссылку" : "Создать ссылку на копию";
+  $("shareHint").textContent = permanent ? "Один QR-код для ваших занятий. После правок нажмите «Обновить занятие». При следующем открытии на планшете появится новая версия." : "Отдельная копия текста, фона и настроек доступна по этой ссылке 90 дней.";
+  $("makeLink").disabled = permanent;
+  if (permanent) {
+    const request = new AbortController();
+    const timer = setTimeout(()=>request.abort(),15000);
+    try {
+      const owner = await authorRecord();
+      if (generation !== sharePanelVersion) return;
+      publisher = owner;
+      if (owner?.revision) {publishedRevision = owner.revision;displayLink(permanentLink(owner));}
+      const revision = owner ? await liveRevision(owner.id,request.signal) : null;
+      if (generation !== sharePanelVersion) return;
+      publishedRevision = revision;
+      if (revision) displayLink(permanentLink(owner));
+      $("makeLink").disabled = false;
+    } catch {
+      if (generation === sharePanelVersion) {
+        $("makeLink").disabled = false;
+        $("shareStatus").textContent = "Не удалось проверить сохранённую ссылку. Для публикации нужны интернет и доступ к хранилищу браузера.";
+      }
+    } finally {clearTimeout(timer);}
+    return;
+  }
   try {
     if (lastShare && lastShare.expires>Date.now() && lastShare.json===JSON.stringify(currentSnapshot()) && lastShare.file===stageStyle.selectedFile()) displayLink(lastShare.link);
   } catch { /* If a file is still opening, the author can retry creating the link. */ }
+}
+$("shareLesson").onclick = () => {
+  document.querySelector('input[name="linkKind"][value="permanent"]').checked = true;
+  openDialog($("shareDialog"));prepareSharePanel();
 };
+document.querySelector(".share-options").onchange = prepareSharePanel;
 $("makeLink").onclick = async () => {
   const job = new AbortController();
-  shareJob = job;$("makeLink").disabled = true;
+  shareJob = job;$("makeLink").disabled = true;document.querySelector(".share-options").disabled = true;
   $("shareStatus").textContent = "Сохраняем занятие…";
   const timer = setTimeout(()=>job.abort(),240000);
   try {
     const snapshot = currentSnapshot(), file = stageStyle.selectedFile();
-    const json = JSON.stringify(snapshot);
-    const {link,expires} = await createLessonLink(snapshot,file,job.signal);
-    if (shareJob !== job) return;
-    lastShare = {file,json,link,expires};
-    displayLink(link);
+    if (permanentSelected()) {
+      const owner = publisher || await getOrCreateAuthor();
+      const revision = await publishPermanent(owner,publishedRevision,snapshot,file,job.signal);
+      if (shareJob !== job) return;
+      const updating = Boolean(publishedRevision);
+      publisher = owner;publishedRevision = revision;
+      displayLink(permanentLink(owner));
+      $("shareStatus").textContent = updating ? "Занятие обновлено. Откройте на планшете тот же QR-код." : "Постоянная ссылка готова. Обновляйте занятие из этого браузера на компьютере.";
+    } else {
+      const json = JSON.stringify(snapshot);
+      const {link,expires} = await createLessonLink(snapshot,file,job.signal);
+      if (shareJob !== job) return;
+      lastShare = {file,json,link,expires};displayLink(link);
+    }
   } catch (error) {
     if (shareJob === job) $("shareStatus").textContent = error instanceof TypeError || job.signal.aborted ? "Не удалось связаться с хранилищем. Проверьте интернет и повторите." : error.message;
-  } finally {clearTimeout(timer);if (shareJob===job) {shareJob=null;$("makeLink").disabled=false;}}
+  } finally {clearTimeout(timer);if (shareJob===job) {shareJob=null;$("makeLink").disabled=false;document.querySelector(".share-options").disabled=false;}}
 };
-$("shareDialog").addEventListener("close",()=>{shareJob?.abort();shareJob=null;});
+$("shareDialog").addEventListener("close",()=>{sharePanelVersion++;shareJob?.abort();shareJob=null;document.querySelector(".share-options").disabled=false;});
 $("copyLink").onclick = async () => {
   try {await navigator.clipboard.writeText($("shareURL").value);$("shareStatus").textContent = "Ссылка скопирована.";}
   catch {$("shareURL").focus();$("shareURL").select();$("shareStatus").textContent = "Ссылка выделена. Выберите «Копировать» в меню устройства.";}
 };
+let openedLive = null, checkingRevision = false;
 async function startSharedLesson() {
   $("lessonOpening").hidden = false;
   $("openingTitle").textContent = "Открываем занятие…";$("openingInfo").textContent = "";
   $("retryLesson").hidden = $("openTrainer").hidden = true;
   const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),180000);
   try {
-    const {info,file,id} = await readLessonLink(location.hash,controller.signal);
+    const {info,file,id,live,revision} = await readLessonLink(location.hash,controller.signal);
     await stageStyle.applyShared(info.style,file);
     story = {id:"own-link-"+id,title:info.title,parts:info.parts};
     page=info.page;mode=info.mode;level=info.level;speed=info.speed;size=info.size;rhythm=info.rhythm;
@@ -404,6 +459,7 @@ async function startSharedLesson() {
     syncSettings();renderVerse();
     $("lessonOpening").hidden = true;document.documentElement.classList.remove("opening-lesson");
     await enterProjector(false);
+    openedLive = live && revision ? {id,revision} : null;
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) togglePlay();
   } catch (error) {
     $("openingTitle").textContent = "Не удалось открыть занятие";
@@ -412,6 +468,19 @@ async function startSharedLesson() {
     $("openTrainer").href = location.href.split("#")[0];$("retryLesson").focus();
   } finally {clearTimeout(timer);}
 }
+async function checkReturnedLesson() {
+  if (!openedLive || checkingRevision || document.hidden) return;
+  checkingRevision = true;
+  const request = new AbortController();
+  const timer = setTimeout(()=>request.abort(),15000);
+  try {
+    const latest = await liveRevision(openedLive.id,request.signal);
+    if (latest && latest!==openedLive.revision) location.reload();
+  } catch { /* The loaded lesson stays usable offline. */ }
+  finally {clearTimeout(timer);checkingRevision = false;}
+}
+document.addEventListener("visibilitychange",checkReturnedLesson);
+window.addEventListener("pageshow",event=>{if (event.persisted) checkReturnedLesson();});
 $("retryLesson").onclick = startSharedLesson;
 $("reader").addEventListener("playbackgesture",()=>{if (playing) togglePlay();});
 if (sharedView) startSharedLesson();
