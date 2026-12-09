@@ -8,6 +8,7 @@
   <title>Буквокруг — тренажёр чтения · Gordey_ap01</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%237653cd'/%3E%3Ctext x='14' y='47' font-size='46' font-weight='bold' font-family='sans-serif' fill='white'%3EБ%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="app.css">
+  <script defer src="background.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -19,11 +20,12 @@
   <main>
     <section id="trainerView" aria-labelledby="heading">
       <div class="intro"><div><h1 id="heading">Вращающиеся буквы</h1><p>Читай текст вслух, пока буквы кружатся на своих местах.</p></div>
-        <button id="present" class="outline"><i data-icon="projector"></i>Режим проектора</button>
+        <div class="introactions"><button id="compose" class="outline"><i data-icon="edit"></i>Ввести свой текст</button><button id="present" class="outline"><i data-icon="projector"></i>Режим проектора</button></div>
       </div>
       <div class="workspace">
         <section class="reader" id="reader" aria-label="Поле для чтения">
           <div class="stage">
+            <div class="backdrop" id="backdrop" aria-hidden="true"></div>
             <div class="stagehead"><span class="booktag"><i data-icon="book"></i><span id="currentTitle"></span></span>
               <label class="mode"><select id="displayMode" aria-label="Показ текста"><option value="part">По строфам</option><option value="all">Весь текст</option></select><i data-icon="chevDown"></i></label>
             </div>
@@ -38,10 +40,22 @@
         </section>
         <aside class="settings" aria-labelledby="settingsTitle">
           <div class="panelheading"><span class="settingicon"><i data-icon="sliders"></i></span><h2 id="settingsTitle">Настройки</h2></div>
+          <div class="settings-tabs" role="tablist" aria-label="Раздел настроек"><button id="motionTab" role="tab" aria-selected="true" aria-controls="motionPanel">Движение</button><button id="styleTab" role="tab" aria-selected="false" aria-controls="stylePanel" tabindex="-1">Оформление</button></div>
+          <div class="settings-panel" id="motionPanel" role="tabpanel" aria-labelledby="motionTab">
           <fieldset><legend>Сложность</legend><div class="seg" id="levels"><button data-level="easy">Легко</button><button data-level="medium">Средне</button><button data-level="hard">Сложно</button></div></fieldset>
           <div class="rangeblock"><div class="fieldrow"><label for="speed">Скорость вращения</label><output id="speedOut" for="speed"></output></div><input id="speed" type="range" min="0.25" max="2" step="0.25" value="1"></div>
           <div class="rangeblock"><div class="fieldrow"><label for="size">Размер букв</label><output id="sizeOut" for="size"></output></div><input id="size" type="range" min="24" max="64" step="2" value="40"></div>
           <div class="switchrow"><div><label for="rhythm">Разный ритм</label><p>У каждой буквы свой темп</p></div><label class="switch"><input type="checkbox" id="rhythm" checked role="switch"><span></span></label></div>
+          </div>
+          <div class="settings-panel" id="stylePanel" role="tabpanel" aria-labelledby="styleTab" hidden>
+            <fieldset><legend>Фон занятия</legend><div class="seg" id="backdropTypes"><button data-bg="landscape">Пейзаж</button><button data-bg="solid">Цвет</button><button data-bg="media">Фото / видео</button></div></fieldset>
+            <div id="mediaControls" hidden><div class="filetools"><button id="chooseMedia" class="outline">Выбрать файл</button><button id="removeMedia" class="iconbtn" title="Убрать файл" aria-label="Убрать файл" hidden><i data-icon="x"></i></button></div><small id="mediaInfo" role="status"></small></div>
+            <input id="mediaFile" type="file" accept="image/*,video/*" hidden>
+            <div class="colorpair"><label>Цвет букв<input id="inkColor" type="color" value="#332b42"></label><label>Цвет фона<input id="paperColor" type="color" value="#faf9f5"></label></div>
+            <div class="rangeblock"><div class="fieldrow"><label for="inkLight">Яркость букв</label><output id="inkLightOut" for="inkLight"></output></div><input id="inkLight" type="range" min="25" max="175" step="5"></div>
+            <div class="rangeblock"><div class="fieldrow"><label for="paperLight">Яркость фона</label><output id="paperLightOut" for="paperLight"></output></div><input id="paperLight" type="range" min="25" max="175" step="5"></div>
+            <button id="editLetter" class="outline"><i data-icon="edit"></i>Размер отдельной буквы</button>
+          </div>
         </aside>
       </div>
     </section>
@@ -53,15 +67,22 @@
   <footer><span class="footbrand">Буквокруг</span><span class="author">Gordey_ap01</span></footer>
   <dialog id="guide" aria-labelledby="guideTitle"><div class="dialogtop"><h2 id="guideTitle">Как заниматься</h2><button class="close iconbtn" aria-label="Закрыть"><i data-icon="x"></i></button></div>
     <ol class="guide"><li><strong>Выберите текст</strong><p>Откройте стихотворение из библиотеки или введите свой текст. Пустая строка отделяет одну строфу от другой.</p></li><li><strong>Запустите вращение</strong><p>Нажмите «Начать» и предложите ребёнку прочитать строки вслух. Скорость, размер и ритм можно менять во время чтения.</p></li><li><strong>Переключайте строфы</strong><p>Стрелки листают текст, а кнопка паузы останавливает буквы. Для показа на большом экране включите «Режим проектора».</p></li></ol>
+    <details><summary>Как оформить занятие</summary><p>В «Оформлении» можно выбрать цвета и яркость, поставить своё фото или видео на фон. Видео играет без звука вместе с буквами. Нажмите на нужную букву в тексте, чтобы изменить только её размер. Тексты и фон хранятся в этом браузере.</p></details>
     <p class="keyhint"><kbd>Пробел</kbd> пауза <kbd>←</kbd><kbd>→</kbd> строфы <kbd>Esc</kbd> выход</p>
     <details><summary>Примеры из видео</summary><p>В обоих роликах упражнение начинается с 00:00. «Лесные жители» — 19798722939637.mp4. «Ворона и пион» — 19798729231093.mp4. В кадре указано @minrazvit.</p></details>
   </dialog>
   <dialog id="editor" aria-labelledby="editorTitle"><form id="editForm"><div class="dialogtop"><h2 id="editorTitle">Свой текст</h2><button class="close iconbtn" type="button" aria-label="Закрыть"><i data-icon="x"></i></button></div>
-    <label for="storyTitle">Название</label><input id="storyTitle" type="text" maxlength="70" required placeholder="Как называется текст?">
+    <label for="storyTitle">Название</label><input id="storyTitle" type="text" maxlength="70" placeholder="Можно оставить пустым">
     <label for="storyBody">Текст для чтения</label><textarea id="storyBody" rows="8" maxlength="12000" required aria-describedby="editorHint" placeholder="Напишите или вставьте текст…"></textarea>
     <p class="muted" id="editorHint">Разделяйте строфы пустой строкой. Текст сохранится в этом браузере.</p>
     <div class="editactions"><button type="button" id="cancel" class="outline">Отмена</button><button type="submit" class="primary"><i data-icon="book"></i>Открыть в тренажёре</button></div>
   </form></dialog>
+  <dialog id="letterEditor" aria-labelledby="letterHeading"><div class="dialogtop"><h2 id="letterHeading">Размер отдельной буквы</h2><button class="close iconbtn" aria-label="Закрыть"><i data-icon="x"></i></button></div>
+    <p class="muted">Выберите букву в слове. Стрелки переключают буквы по порядку чтения.</p>
+    <div class="letterpicker"><button id="letterPrev" class="iconbtn" aria-label="Предыдущая буква"><i data-icon="left"></i></button><div id="letterWord" aria-label="Буквы слова"></div><button id="letterNext" class="iconbtn" aria-label="Следующая буква"><i data-icon="right"></i></button></div>
+    <div class="fieldrow"><label for="letterScale" id="letterLabel">Размер буквы</label><output id="letterScaleOut" for="letterScale"></output></div><input id="letterScale" type="range" min="50" max="200" value="100" step="5">
+    <div class="editactions"><button id="letterReset" class="textbutton">Сбросить размер</button><button id="letterDone" class="primary">Готово</button></div>
+  </dialog>
   <div id="notice" role="status"></div>
 </body>
 </html>

@@ -57,13 +57,16 @@ let rhythm = saved.rhythm !== false;
 let mode = saved.mode === "all" ? "all" : "part";
 let page = 0, playing = false, projected = false, frame = 0, previousTime = null, clock = 0, editing = null;
 let hideTimer, noticeTimer, groups = [], observer;
+const letterSizes = saved.letterSizes && typeof saved.letterSizes === "object" ? saved.letterSizes : {};
+const stageStyle = createStageStyle(saved.style,persist,notify);
+let letterChoices = [], chosenLetter = 0;
 function notify(message) {
   clearTimeout(noticeTimer);
   $("notice").textContent = message;
   noticeTimer = setTimeout(() => {$("notice").textContent = "";}, 4500);
 }
 function persist() {
-  try {localStorage.setItem(storageKey,JSON.stringify({customs,story:story.id,level,speed,size,rhythm,mode}));return true;}
+  try {localStorage.setItem(storageKey,JSON.stringify({customs,story:story.id,level,speed,size,rhythm,mode,letterSizes,style:stageStyle.value}));return true;}
   catch {return false;}
 }
 function partCount(n) {
@@ -114,6 +117,7 @@ function syncTransport() {
   $("play").innerHTML = icon(playing ? "pause" : "play")+"<span>"+(playing ? "Пауза" : clock ? "Продолжить" : "Начать")+"</span>";
   $("prev").disabled = page === 0 || mode === "all";
   $("next").disabled = page === story.parts.length-1 || mode === "all";
+  $("prev").hidden = $("next").hidden = mode === "all";
   $("pageLabel").textContent = mode === "all" ? "Весь текст" : (page+1)+" из "+story.parts.length;
   $("currentTitle").textContent = story.title;
 }
@@ -139,6 +143,7 @@ function tick(time) {
 }
 function schedule() {
   cancelAnimationFrame(frame);previousTime = null;
+  stageStyle.setPlaying(playing && !document.hidden);
   if (playing && !document.hidden) frame = requestAnimationFrame(tick);
 }
 function renderVerse() {
@@ -150,7 +155,9 @@ function renderVerse() {
   const spoken = document.createElement("span");
   spoken.className = "sr";spoken.textContent = parts.join("\n\n");blocks.append(spoken);
   for (const [index,part] of parts.entries()) {
-    const random = randomSeed(3191+(mode === "all" ? index : page)*541+part.length);
+    const partIndex = mode === "all" ? index : page;
+    const random = randomSeed(3191+partIndex*541+part.length);
+    let position = 0;
     const block = document.createElement("div");block.className = "versepart";block.setAttribute("aria-hidden","true");
     for (const line of part.split("\n")) {
       const row = document.createElement("div");row.className = "verseline";
@@ -161,6 +168,9 @@ function renderVerse() {
         for (const char of Array.from(token.normalize("NFC"))) {
           if (!/\p{L}|\p{N}/u.test(char)) {word.append(char);continue;}
           const el = document.createElement("span");el.className = "glyph";el.textContent = char;
+          el.dataset.position = partIndex+"."+position++;
+          const percent = letterSizes[story.id]?.[el.dataset.position];
+          if (Number.isFinite(percent) && percent >= 50 && percent <= 200) el.style.fontSize = percent+"%";
           const letter = {el,angle:(random()-.5)*43,phase:random()*Math.PI*2,scale:random()*1.7-.85,rate:.54+random()*1.07,dir:random()<.5 ? -1 : 1};
           paint(letter,0);group.letters.push(letter);word.append(el);
         }
@@ -171,6 +181,7 @@ function renderVerse() {
     blocks.append(block);
   }
   verse.replaceChildren(blocks);$("pageScroll").scrollTop = 0;
+  $("editLetter").disabled = !verse.querySelector(".glyph");
   if (window.IntersectionObserver) {
     const byRow = new Map(groups.map(g => [g.row,g]));
     observer = new IntersectionObserver(entries => {
@@ -226,6 +237,68 @@ function openEditor(t) {
   $("storyTitle").setCustomValidity("");$("storyBody").setCustomValidity("");
   openDialog($("editor"));$("storyTitle").focus();
 }
+function showSettings(panel) {
+  for (const name of ["motion","style"]) {
+    const active = name === panel, tab = $(name+"Tab");
+    tab.setAttribute("aria-selected",active);
+    tab.tabIndex = active ? 0 : -1;
+    $(name+"Panel").hidden = !active;
+  }
+}
+for (const name of ["motion","style"]) {
+  $(name+"Tab").onclick = () => showSettings(name);
+  $(name+"Tab").onkeydown = event => {
+    if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+    event.preventDefault();event.stopPropagation();
+    const target = event.key === "Home" ? "motion" : event.key === "End" ? "style" : name === "style" ? "motion" : "style";
+    showSettings(target);$(target+"Tab").focus();
+  };
+}
+function showLetterChoices() {
+  const el = letterChoices[chosenLetter], word = el.closest(".word");
+  $("letterPrev").disabled = chosenLetter === 0;
+  $("letterNext").disabled = chosenLetter === letterChoices.length-1;
+  $("letterWord").replaceChildren();
+  const siblings = [...word.querySelectorAll(".glyph")];
+  const firstInWord = chosenLetter - siblings.indexOf(el);
+  siblings.forEach((sibling,index) => {
+    const button = document.createElement("button");
+    button.textContent = sibling.textContent;
+    button.setAttribute("aria-pressed",sibling === el);
+    button.setAttribute("aria-label","Буква «"+sibling.textContent+"», "+(index+1)+" в слове");
+    button.style.fontSize = (parseFloat(sibling.style.fontSize)||100)*.24+"px";
+    button.onclick = () => {chosenLetter = firstInWord+index;showLetterChoices();$("letterWord").children[index].focus();};
+    $("letterWord").append(button);
+  });
+  const percent = parseFloat(el.style.fontSize)||100;
+  $("letterLabel").textContent = "Размер буквы «"+el.textContent+"»";
+  $("letterScale").value = percent;
+  $("letterScale").setAttribute("aria-valuetext",percent+" %");
+  $("letterScale").style.setProperty("--fill",(percent-50)*100/150+"%");
+  $("letterScaleOut").textContent = percent+" %";
+}
+function openLetterEditor(el) {
+  if (projected) return;
+  letterChoices = [...$("verse").querySelectorAll(".glyph")];
+  if (!letterChoices.length) return;
+  chosenLetter = Math.max(0,letterChoices.indexOf(el));
+  showLetterChoices();openDialog($("letterEditor"));$("letterScale").focus();
+}
+function setLetterSize(percent) {
+  const el = letterChoices[chosenLetter];
+  const sizes = letterSizes[story.id] ||= {};
+  if (percent === 100) {delete sizes[el.dataset.position];el.style.removeProperty("font-size");}
+  else {sizes[el.dataset.position] = percent;el.style.fontSize = percent+"%";}
+  showLetterChoices();persist();
+}
+$("editLetter").onclick = () => openLetterEditor();
+$("verse").onclick = e => {const el = e.target.closest(".glyph");if (el) openLetterEditor(el);};
+$("letterPrev").onclick = () => {chosenLetter--;showLetterChoices();};
+$("letterNext").onclick = () => {chosenLetter++;showLetterChoices();};
+$("letterScale").oninput = e => setLetterSize(+e.target.value);
+$("letterReset").onclick = () => setLetterSize(100);
+$("letterDone").onclick = () => $("letterEditor").close();
+$("letterEditor").addEventListener("close",() => {letterChoices = [];});
 $("play").onclick = togglePlay;$("next").onclick = () => move(1);$("prev").onclick = () => move(-1);
 $("restart").onclick = () => {playing = false;page = 0;renderVerse();showControls();};
 $("displayMode").onchange = e => {mode = e.target.value;renderVerse();persist();};
@@ -241,15 +314,23 @@ $("reader").addEventListener("focusin",() => {if (projected) showControls();});
 document.addEventListener("fullscreenchange",() => {if (!document.fullscreenElement) leaveProjector();});
 window.addEventListener("hashchange",route);
 document.addEventListener("visibilitychange",schedule);
-$("help").onclick = () => openDialog($("guide"));$("newText").onclick = () => openEditor(null);
+$("help").onclick = () => openDialog($("guide"));$("compose").onclick = $("newText").onclick = () => openEditor(null);
 document.querySelectorAll("dialog .close").forEach(b => b.onclick = () => b.closest("dialog").close());
 $("cancel").onclick = () => $("editor").close();
 for (const el of [$("storyTitle"),$("storyBody")]) el.oninput = () => el.setCustomValidity("");
 $("editForm").onsubmit = e => {
   e.preventDefault();
-  const title = $("storyTitle").value.trim(), body = $("storyBody").value.trim();
-  if (!title || !body) {const el = title ? $("storyBody") : $("storyTitle");el.setCustomValidity("Введите текст");el.reportValidity();return;}
+  const body = $("storyBody").value.trim();
+  if (!body) {const el = $("storyBody");el.setCustomValidity("Введите текст");el.reportValidity();return;}
+  const title = $("storyTitle").value.trim() || Array.from(body.split("\n")[0]).slice(0,55).join("");
   const t = {id:editing || "own-"+(crypto.randomUUID?.() || Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8)),title,parts:body.split(/\n\s*\n/u).map(s => s.trim()).filter(Boolean)};
+  if (editing && letterSizes[editing]) {
+    const old = customs.find(item => item.id === editing);
+    for (const key of Object.keys(letterSizes[editing])) {
+      const part = Number(key.split(".")[0]);
+      if (old?.parts[part] !== t.parts[part]) delete letterSizes[editing][key];
+    }
+  }
   customs = editing ? customs.map(item => item.id === editing ? t : item) : [...customs,t];
   $("editor").close();selectStory(t);
   if (!persist()) notify("Хранилище недоступно. Текст открыт до закрытия страницы.");
