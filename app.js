@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const paths = {
+  link: '<path d="m10 13 4-4m-5 7-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 0 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)"/>',
   orbit: '<ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-38 12 12)"/><circle cx="12" cy="12" r="2"/><path d="M6 4c2-1 5 0 8 3m4 10c1 2 0 4-2 4"/>',
   books: '<path d="M3 5h4v15H3zM9 5h4v15H9zM14.8 5.5l3.8-.9 3.2 14.6-3.8.8z"/>',
   book: '<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v14"/>',
@@ -41,7 +42,8 @@ const storageKey = "bukvokrug.v1";
 function readData() {
   try {return JSON.parse(localStorage.getItem(storageKey)) || {};} catch {return {};}
 }
-const saved = readData();
+const sharedView = isLessonLink();
+const saved = sharedView ? {} : readData();
 function validCustom(t) {
   return t && typeof t.id === "string" && t.id.startsWith("own-") && typeof t.title === "string" && t.title.trim()
     && Array.isArray(t.parts) && t.parts.length && t.parts.every(p => typeof p === "string" && p.trim()) && t.parts.join("\n\n").length <= 12000;
@@ -58,7 +60,7 @@ let mode = saved.mode === "all" ? "all" : "part";
 let page = 0, playing = false, projected = false, frame = 0, previousTime = null, clock = 0, editing = null;
 let hideTimer, noticeTimer, groups = [], observer;
 const letterSizes = saved.letterSizes && typeof saved.letterSizes === "object" ? saved.letterSizes : {};
-const stageStyle = createStageStyle(saved.style,persist,notify);
+const stageStyle = createStageStyle(saved.style,persist,notify,sharedView);
 let letterChoices = [], chosenLetter = 0;
 function notify(message) {
   clearTimeout(noticeTimer);
@@ -66,6 +68,7 @@ function notify(message) {
   noticeTimer = setTimeout(() => {$("notice").textContent = "";}, 4500);
 }
 function persist() {
+  if (sharedView) return false;
   try {localStorage.setItem(storageKey,JSON.stringify({customs,story:story.id,level,speed,size,rhythm,mode,letterSizes,style:stageStyle.value}));return true;}
   catch {return false;}
 }
@@ -205,14 +208,15 @@ function showControls() {
     if (!bar.matches(":focus-within") || !document.activeElement?.matches(":focus-visible")) bar.hidden = true;
   },3200);
 }
-async function enterProjector() {
+async function enterProjector(native = true) {
   projected = true;document.body.classList.add("projecting");$("reader").classList.add("projected");$("exitProjector").hidden = false;
   document.querySelectorAll(".topbar,.intro,.settings,#texts,footer").forEach(el => {el.inert = true;});
   $("pageScroll").scrollTop = 0;$("pageScroll").focus({preventScroll:true});showControls();
-  try {if ($("reader").requestFullscreen) await $("reader").requestFullscreen();} catch { /* The in-page presentation remains available. */ }
+  try {if (native && $("reader").requestFullscreen) await $("reader").requestFullscreen();} catch { /* The in-page presentation remains available. */ }
 }
 function leaveProjector() {
   if (!projected) return;
+  if (sharedView) {location.replace(location.href.split("#")[0]);return;}
   projected = false;document.body.classList.remove("projecting");$("reader").classList.remove("projected");$("exitProjector").hidden = true;showControls();
   document.querySelectorAll(".topbar,.intro,.settings,#texts,footer").forEach(el => {el.inert = false;});
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -312,7 +316,10 @@ $("reader").addEventListener("pointermove",() => {if (projected) showControls();
 $("reader").addEventListener("pointerdown",() => {if (projected) showControls();});
 $("reader").addEventListener("focusin",() => {if (projected) showControls();});
 document.addEventListener("fullscreenchange",() => {if (!document.fullscreenElement) leaveProjector();});
-window.addEventListener("hashchange",route);
+window.addEventListener("hashchange",() => {
+  if (isLessonLink() || sharedView) {location.reload();return;}
+  route();
+});
 document.addEventListener("visibilitychange",schedule);
 $("help").onclick = () => openDialog($("guide"));$("compose").onclick = $("newText").onclick = () => openEditor(null);
 document.querySelectorAll("dialog .close").forEach(b => b.onclick = () => b.closest("dialog").close());
@@ -343,4 +350,69 @@ document.addEventListener("keydown",e => {
   if (e.code === "Space" && !e.target.closest("button,a")) {e.preventDefault();if (!e.repeat) togglePlay();}
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {e.preventDefault();move(e.key === "ArrowRight" ? 1 : -1);}
 });
-syncSettings();renderVerse();renderCards();route();
+let shareJob = null, lastShare = null;
+function currentSnapshot() {
+  return {title:story.title,parts:story.parts,page,mode,level,speed,size,rhythm,sizes:letterSizes[story.id] || {},style:{...stageStyle.value}};
+}
+function displayLink(link) {
+  $("shareURL").value = link;
+  showLessonQR($("shareQR"),link);
+  $("shareResult").hidden = false;$("makeLink").hidden = true;$("copyLink").hidden = false;
+  $("shareStatus").textContent = "Отсканируйте QR-код камерой планшета или скопируйте ссылку.";
+}
+$("shareLesson").onclick = () => {
+  $("shareSummary").textContent = story.title;
+  $("shareStatus").textContent = "";$("shareResult").hidden = true;$("copyLink").hidden = true;$("makeLink").hidden = false;
+  $("makeLink").disabled = false;
+  openDialog($("shareDialog"));
+  try {
+    if (lastShare && lastShare.expires>Date.now() && lastShare.json===JSON.stringify(currentSnapshot()) && lastShare.file===stageStyle.selectedFile()) displayLink(lastShare.link);
+  } catch { /* If a file is still opening, the author can retry creating the link. */ }
+};
+$("makeLink").onclick = async () => {
+  const job = new AbortController();
+  shareJob = job;$("makeLink").disabled = true;
+  $("shareStatus").textContent = "Сохраняем занятие…";
+  const timer = setTimeout(()=>job.abort(),240000);
+  try {
+    const snapshot = currentSnapshot(), file = stageStyle.selectedFile();
+    const json = JSON.stringify(snapshot);
+    const {link,expires} = await createLessonLink(snapshot,file,job.signal);
+    if (shareJob !== job) return;
+    lastShare = {file,json,link,expires};
+    displayLink(link);
+  } catch (error) {
+    if (shareJob === job) $("shareStatus").textContent = error instanceof TypeError || job.signal.aborted ? "Не удалось связаться с хранилищем. Проверьте интернет и повторите." : error.message;
+  } finally {clearTimeout(timer);if (shareJob===job) {shareJob=null;$("makeLink").disabled=false;}}
+};
+$("shareDialog").addEventListener("close",()=>{shareJob?.abort();shareJob=null;});
+$("copyLink").onclick = async () => {
+  try {await navigator.clipboard.writeText($("shareURL").value);$("shareStatus").textContent = "Ссылка скопирована.";}
+  catch {$("shareURL").focus();$("shareURL").select();$("shareStatus").textContent = "Ссылка выделена. Выберите «Копировать» в меню устройства.";}
+};
+async function startSharedLesson() {
+  $("lessonOpening").hidden = false;
+  $("openingTitle").textContent = "Открываем занятие…";$("openingInfo").textContent = "";
+  $("retryLesson").hidden = $("openTrainer").hidden = true;
+  const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),180000);
+  try {
+    const {info,file,id} = await readLessonLink(location.hash,controller.signal);
+    await stageStyle.applyShared(info.style,file);
+    story = {id:"own-link-"+id,title:info.title,parts:info.parts};
+    page=info.page;mode=info.mode;level=info.level;speed=info.speed;size=info.size;rhythm=info.rhythm;
+    letterSizes[story.id]=info.sizes;
+    syncSettings();renderVerse();
+    $("lessonOpening").hidden = true;document.documentElement.classList.remove("opening-lesson");
+    await enterProjector(false);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) togglePlay();
+  } catch (error) {
+    $("openingTitle").textContent = "Не удалось открыть занятие";
+    $("openingInfo").textContent = error instanceof TypeError || controller.signal.aborted ? "Проверьте интернет и попробуйте ещё раз." : error.message;
+    $("retryLesson").hidden = $("openTrainer").hidden = false;
+    $("openTrainer").href = location.href.split("#")[0];$("retryLesson").focus();
+  } finally {clearTimeout(timer);}
+}
+$("retryLesson").onclick = startSharedLesson;
+$("reader").addEventListener("playbackgesture",()=>{if (playing) togglePlay();});
+if (sharedView) startSharedLesson();
+else {syncSettings();renderVerse();renderCards();route();}

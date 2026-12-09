@@ -48,6 +48,19 @@ h1{font-size:clamp(32px,3.2vw,48px);font-weight:850;letter-spacing:-.048em}
 .stage .mode .ic{right:6px}
 .introactions,.filetools,.settings-tabs,.colorpair,.letterpicker{display:flex;align-items:center;gap:8px}
 .introactions{flex-wrap:wrap;justify-content:flex-end}
+.introactions .primary{white-space:nowrap;min-height:45px}
+#shareSummary{font-size:18px;font-weight:800;margin-bottom:8px;overflow-wrap:anywhere}
+#shareStatus{font-size:14px;color:var(--deep);margin-top:12px}
+#shareResult{margin-top:16px}
+#shareResult label{display:block;font-weight:750;margin:12px 0 5px}
+#shareURL{width:100%;border:1px solid var(--line);border-radius:8px;padding:10px;color:var(--ink);font-size:14px}
+#shareQR{display:block;max-width:100%;width:210px;height:auto;margin:0 auto;image-rendering:pixelated}
+#lessonOpening{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:#f8f8fb;text-align:center;padding:24px}
+#lessonOpening h1{font-size:clamp(24px,4vw,36px)}
+#openingInfo{margin:12px auto;max-width:36em;color:var(--muted)}
+html.opening-lesson body>:not(#lessonOpening){visibility:hidden}
+html.opening-lesson{overflow:hidden}
+@media(max-width:850px){.introactions .primary{padding:9px 12px;font-size:14px}}
 .settings-tabs{gap:0;border-bottom:1px solid var(--line);align-self:stretch}
 .settings-tabs button{font-size:14px;font-weight:800;flex:1;padding:8px 4px;color:var(--muted);border-bottom:2px solid transparent}
 .settings-tabs button[aria-selected="true"]{color:var(--deep);border-color:var(--purple)}

@@ -51,7 +51,7 @@ function decodeBackdrop(file) {
   });
 }
 
-function createStageStyle(savedStyle,onChange,warn) {
+function createStageStyle(savedStyle,onChange,warn,sharedView = false) {
   const byId = id => document.getElementById(id);
   const prefs = savedStyle || {};
   const color = (value,fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
@@ -62,13 +62,16 @@ function createStageStyle(savedStyle,onChange,warn) {
     inkLight:light(prefs.inkLight),paperLight:light(prefs.paperLight)
   };
   const backdrop = byId("backdrop"), reader = byId("reader"), mediaInfo = byId("mediaInfo");
-  let current = null, generation = 0, wantsPlayback = false, writeQueue = Promise.resolve();
+  let current = null, generation = 0, wantsPlayback = false, writeQueue = Promise.resolve(), pending = false;
   function setPlaying(playing) {
     wantsPlayback = playing;
     const video = current?.node;
     if (video?.tagName !== "VIDEO") return;
     if (playing && value.type === "media") {
       if (video.paused) video.play().catch(error => {
+        if (error.name === "NotAllowedError" && current?.node === video) {
+          reader.dispatchEvent(new Event("playbackgesture"));warn("Нажмите «Начать», чтобы запустить видео.");return;
+        }
         if (error.name !== "AbortError" && current?.node === video) warn("Браузер не смог запустить видео. Попробуйте другой файл.");
       });
     } else video.pause();
@@ -109,13 +112,14 @@ function createStageStyle(savedStyle,onChange,warn) {
     });
   }
   async function loadFile(file,ticket,restore) {
+    pending = true;
     let result;
     try {result = await decodeBackdrop(file);} catch {
-      if (ticket === generation) {display();warn("Этот файл не открылся. Выберите изображение или видео в формате, который поддерживает браузер.");}
+      if (ticket === generation) {pending = false;display();warn("Этот файл не открылся. Выберите изображение или видео в формате, который поддерживает браузер.");}
       return;
     }
     if (ticket !== generation) {URL.revokeObjectURL(result.url);return;}
-    replaceMedia(result);
+    pending = false;replaceMedia({...result,file});
     if (!restore) queueWrite("save",file);
     display();
   }
@@ -141,15 +145,28 @@ function createStageStyle(savedStyle,onChange,warn) {
     loadFile(file,++generation,false);
   };
   byId("removeMedia").onclick = () => {
-    generation++;replaceMedia(null);value.type = "solid";queueWrite("remove");
+    generation++;pending = false;replaceMedia(null);value.type = "solid";queueWrite("remove");
     display();onChange();
   };
   display();
   const restoreTicket = generation;
-  backgroundRecord("read").then(file => {
+  if (!sharedView) backgroundRecord("read").then(file => {
     if (file instanceof Blob && restoreTicket === generation) return loadFile(file,restoreTicket,true);
   }).catch(() => {
     if (value.type === "media" && generation === restoreTicket) mediaInfo.textContent = "Выберите файл заново, чтобы восстановить фон.";
   });
-  return {value,setPlaying};
+  async function applyShared(style,file) {
+    generation++;pending = false;
+    let media;
+    try {media = file ? await decodeBackdrop(file) : null;} catch {throw new Error("Браузер планшета не смог открыть фон. Попробуйте обновить браузер или выберите другой формат фона на компьютере.");}
+    replaceMedia(media ? {...media,file} : null);
+    Object.assign(value,style);display();
+  }
+  function selectedFile() {
+    if (value.type !== "media") return null;
+    if (pending) throw new Error("Фон ещё открывается. Подождите и повторите.");
+    if (!current?.file) throw new Error("Сначала выберите файл для фона или переключитесь на пейзаж или цвет.");
+    return current.file;
+  }
+  return {value,setPlaying,applyShared,selectedFile};
 }
