@@ -1,0 +1,265 @@
+"use strict";
+
+const $ = id => document.getElementById(id);
+const paths = {
+  orbit: '<ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-38 12 12)"/><circle cx="12" cy="12" r="2"/><path d="M6 4c2-1 5 0 8 3m4 10c1 2 0 4-2 4"/>',
+  books: '<path d="M3 5h4v15H3zM9 5h4v15H9zM14.8 5.5l3.8-.9 3.2 14.6-3.8.8z"/>',
+  book: '<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v14"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.5 2.5 0 0 1 5 .4c0 1.9-2.6 2-2.6 4M12 16.8h.01"/>',
+  projector: '<path d="M3 4h18M5 5v11h14V5M12 16v4m-4 1 4-2 4 2"/>',
+  sliders: '<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+  restart: '<path d="M4 10a8 8 0 1 1 .8 7M4 4v6h6"/>',
+  left: '<path d="m14.5 6-6 6 6 6"/>', right: '<path d="m9.5 6 6 6-6 6"/>',
+  chevDown: '<path d="m6 9 6 6 6-6"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  play: '<path d="M6 4.8c0-1 .9-1.4 1.6-.9l12 7c.8.5.8 1.6 0 2.1l-12 7c-.7.4-1.6 0-1.6-.9z"/>',
+  pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="m5 12 4 4L19 6"/>',
+  minimize: '<path d="M9 3v6H3m12-6v6h6M3 15h6v6m12-6h-6v6"/>',
+  edit: '<path d="m4 16 11.6-11.6a2.7 2.7 0 0 1 3.8 3.8L7.8 20 3 21zM14 6l4 4"/>'
+};
+function icon(name) {
+  return '<svg aria-hidden="true" focusable="false" class="ic '+name+'" viewBox="0 0 24 24">'+paths[name]+'</svg>';
+}
+document.querySelectorAll("[data-icon]").forEach(el => {el.outerHTML = icon(el.dataset.icon);});
+
+const examples = [
+  {id:"forest", title:"Лесные жители", image:"hare", source:"Из видео", parts:[
+    "В поле зайчик серый жил,\nПо тропинкам он кружил,\nПрыгал ловко по траве,\nСолнце грело в синеве.",
+    "У пруда сидел бобёр,\nСтроил крепкий новый двор,\nВетки в воду он носил,\nДом надёжный мастерил.",
+    "А в лесу медведь большой\nШёл тропинкою лесной,\nМёд душистый он искал\nИ под ёлкой сладко спал."
+  ]},
+  {id:"crow", title:"Ворона и пион", image:"crow", source:"Из видео", parts:[
+    "Села чёрная ворона\nНа зелёный куст пиона.\nКаркнула она три раза,\nОгляделась очень важно.",
+    "Ветер ветки покачал,\nЛепесток на клюв упал.\nУдивилась та ворона:\n— Что за шляпа у пиона?",
+    "Покрутилась, посмотрела,\nЛепесток тихонько съела.\nИ сказала всем вокруг:\n— Очень вкусный был лопух!"
+  ]},
+  {id:"pencil", title:"Волшебный карандаш", image:"pencil", source:"Gordey_ap01", parts:[
+    "Карандаш бежит по строчке,\nНа полях растут цветочки.\nРядом я рисую дом,\nКот уснул под тем окном."
+  ]}
+];
+const storageKey = "bukvokrug.v1";
+function readData() {
+  try {return JSON.parse(localStorage.getItem(storageKey)) || {};} catch {return {};}
+}
+const saved = readData();
+function validCustom(t) {
+  return t && typeof t.id === "string" && t.id.startsWith("own-") && typeof t.title === "string" && t.title.trim()
+    && Array.isArray(t.parts) && t.parts.length && t.parts.every(p => typeof p === "string" && p.trim()) && t.parts.join("\n\n").length <= 12000;
+}
+let customs = Array.isArray(saved.customs) ? saved.customs.filter(validCustom) : [];
+const allTexts = () => [...examples, ...customs];
+const levels = {easy:{speed:0.5,spread:0.07},medium:{speed:1,spread:0.14},hard:{speed:1.5,spread:0.21}};
+let story = allTexts().find(t => t.id === saved.story) || examples[0];
+let level = Object.hasOwn(levels,saved.level) ? saved.level : "medium";
+let speed = Number.isFinite(saved.speed) ? Math.min(2,Math.max(.25,saved.speed)) : levels[level].speed;
+let size = Number.isFinite(saved.size) ? Math.min(64,Math.max(24,saved.size)) : 40;
+let rhythm = saved.rhythm !== false;
+let mode = saved.mode === "all" ? "all" : "part";
+let page = 0, playing = false, projected = false, frame = 0, previousTime = null, clock = 0, editing = null;
+let hideTimer, noticeTimer, groups = [], observer;
+function notify(message) {
+  clearTimeout(noticeTimer);
+  $("notice").textContent = message;
+  noticeTimer = setTimeout(() => {$("notice").textContent = "";}, 4500);
+}
+function persist() {
+  try {localStorage.setItem(storageKey,JSON.stringify({customs,story:story.id,level,speed,size,rhythm,mode}));return true;}
+  catch {return false;}
+}
+function partCount(n) {
+  const mod = n % 100;
+  const word = mod >= 11 && mod <= 14 ? "строф" : n % 10 === 1 ? "строфа" : [2,3,4].includes(n % 10) ? "строфы" : "строф";
+  return n+" "+word;
+}
+function renderCards() {
+  const cards = document.createDocumentFragment();
+  for (const t of allTexts()) {
+    const active = t.id === story.id;
+    const card = document.createElement("article");
+    card.className = "card"+(active ? " chosen" : "");
+    const btn = document.createElement("button");
+    btn.className = "pick";
+    btn.innerHTML = '<img class="pic" alt=""><span class="cardinfo"><span><span class="cardname"></span><span class="cardmeta"></span></span><span class="'+(active ? "cardcheck" : "cardopen")+'">'+icon(active ? "check" : "right")+'</span></span>';
+    btn.querySelector("img").src = "assets/"+(t.id.startsWith("own-") ? "pencil" : t.image)+".webp";
+    btn.querySelector(".cardname").textContent = t.title;
+    btn.querySelector(".cardmeta").textContent = (t.source || "Мой текст")+" · "+partCount(t.parts.length);
+    btn.setAttribute("aria-label","Читать «"+t.title+"»"+(active ? ", выбранный текст" : ""));
+    btn.onclick = () => selectStory(t);
+    card.append(btn);
+    if (t.id.startsWith("own-")) {
+      const edit = document.createElement("button");
+      edit.className = "editcard iconbtn";edit.innerHTML = icon("edit");
+      edit.setAttribute("aria-label","Редактировать «"+t.title+"»");edit.title = "Редактировать текст";
+      edit.onclick = () => openEditor(t);card.append(edit);
+    }
+    cards.append(card);
+  }
+  $("cards").replaceChildren(cards);
+}
+function selectStory(t) {
+  playing = false;story = t;page = 0;
+  if (location.hash !== "#trainer") location.hash = "trainer";
+  renderVerse();renderCards();persist();window.scrollTo(0,0);
+}
+function syncSettings() {
+  $("levels").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed",b.dataset.level === level));
+  $("speed").value = speed;$("size").value = size;$("rhythm").checked = rhythm;$("displayMode").value = mode;
+  $("speedOut").textContent = speed.toLocaleString("ru-RU")+"×";$("sizeOut").textContent = Math.round(size/40*100)+" %";
+  $("speed").setAttribute("aria-valuetext",$("speedOut").textContent);
+  $("size").setAttribute("aria-valuetext",$("sizeOut").textContent);
+  for (const el of [$("speed"),$("size")]) el.style.setProperty("--fill",100*(el.value-el.min)/(el.max-el.min)+"%");
+  $("verse").style.setProperty("--letter-size",size+"px");$("verse").style.setProperty("--size-ratio",size/40);
+}
+function syncTransport() {
+  $("play").innerHTML = icon(playing ? "pause" : "play")+"<span>"+(playing ? "Пауза" : clock ? "Продолжить" : "Начать")+"</span>";
+  $("prev").disabled = page === 0 || mode === "all";
+  $("next").disabled = page === story.parts.length-1 || mode === "all";
+  $("pageLabel").textContent = mode === "all" ? "Весь текст" : (page+1)+" из "+story.parts.length;
+  $("currentTitle").textContent = story.title;
+}
+function randomSeed(seed) {
+  return function() {seed = (Math.imul(seed,1664525)+1013904223) >>> 0;return seed/4294967296;};
+}
+function paint(letter,dt) {
+  const spread = levels[level].spread;
+  const pace = rhythm ? letter.rate*(1+0.38*Math.sin(clock*.85+letter.phase)) : 1;
+  letter.angle = (letter.angle+dt*speed*38*pace*letter.dir)%360;
+  const scale = 1+spread*(letter.scale+.16*Math.sin(clock+letter.phase));
+  letter.el.style.transform = "rotate("+letter.angle.toFixed(2)+"deg) scale("+scale.toFixed(3)+")";
+}
+function paintVisible(dt) {
+  for (const group of groups) if (group.visible) for (const letter of group.letters) paint(letter,dt);
+}
+function tick(time) {
+  if (!playing) return;
+  const dt = previousTime === null ? 0 : Math.min(.09,(time-previousTime)/1000);
+  previousTime = time;clock += dt;
+  paintVisible(dt);
+  frame = requestAnimationFrame(tick);
+}
+function schedule() {
+  cancelAnimationFrame(frame);previousTime = null;
+  if (playing && !document.hidden) frame = requestAnimationFrame(tick);
+}
+function renderVerse() {
+  observer?.disconnect();groups = [];clock = 0;previousTime = null;
+  const verse = $("verse"), blocks = document.createDocumentFragment();
+  const parts = mode === "all" ? story.parts : [story.parts[page]];
+  const lineHeightUnits = parts.reduce((total,part) => total + part.split("\n").length * 1.42, parts.length-1);
+  verse.style.setProperty("--reading-lines",lineHeightUnits);
+  const spoken = document.createElement("span");
+  spoken.className = "sr";spoken.textContent = parts.join("\n\n");blocks.append(spoken);
+  for (const [index,part] of parts.entries()) {
+    const random = randomSeed(3191+(mode === "all" ? index : page)*541+part.length);
+    const block = document.createElement("div");block.className = "versepart";block.setAttribute("aria-hidden","true");
+    for (const line of part.split("\n")) {
+      const row = document.createElement("div");row.className = "verseline";
+      const group = {row,letters:[],visible:true};
+      for (const token of line.split(/(\s+)/u)) {
+        if (!token || /^\s+$/u.test(token)) {row.append(token);continue;}
+        const word = document.createElement("span");word.className = "word";
+        for (const char of Array.from(token.normalize("NFC"))) {
+          if (!/\p{L}|\p{N}/u.test(char)) {word.append(char);continue;}
+          const el = document.createElement("span");el.className = "glyph";el.textContent = char;
+          const letter = {el,angle:(random()-.5)*43,phase:random()*Math.PI*2,scale:random()*1.7-.85,rate:.54+random()*1.07,dir:random()<.5 ? -1 : 1};
+          paint(letter,0);group.letters.push(letter);word.append(el);
+        }
+        row.append(word);
+      }
+      groups.push(group);block.append(row);
+    }
+    blocks.append(block);
+  }
+  verse.replaceChildren(blocks);$("pageScroll").scrollTop = 0;
+  if (window.IntersectionObserver) {
+    const byRow = new Map(groups.map(g => [g.row,g]));
+    observer = new IntersectionObserver(entries => {
+      for (const e of entries) byRow.get(e.target).visible = e.isIntersecting;
+    },{root:$("pageScroll"),rootMargin:"50px"});
+    groups.forEach(g => observer.observe(g.row));
+  }
+  syncTransport();schedule();
+}
+function togglePlay() {playing = !playing;syncTransport();schedule();showControls();}
+function move(by) {
+  if (mode === "all") return;
+  const next = Math.max(0,Math.min(story.parts.length-1,page+by));
+  if (page !== next) {page = next;renderVerse();}
+  showControls();
+}
+function showControls() {
+  clearTimeout(hideTimer);$("reader").querySelector(".transport").hidden = false;
+  if (projected && playing) hideTimer = setTimeout(() => {
+    const bar = $("reader").querySelector(".transport");
+    if (!bar.matches(":focus-within") || !document.activeElement?.matches(":focus-visible")) bar.hidden = true;
+  },3200);
+}
+async function enterProjector() {
+  projected = true;document.body.classList.add("projecting");$("reader").classList.add("projected");$("exitProjector").hidden = false;
+  document.querySelectorAll(".topbar,.intro,.settings,#texts,footer").forEach(el => {el.inert = true;});
+  $("pageScroll").scrollTop = 0;$("pageScroll").focus({preventScroll:true});showControls();
+  try {if ($("reader").requestFullscreen) await $("reader").requestFullscreen();} catch { /* The in-page presentation remains available. */ }
+}
+function leaveProjector() {
+  if (!projected) return;
+  projected = false;document.body.classList.remove("projecting");$("reader").classList.remove("projected");$("exitProjector").hidden = true;showControls();
+  document.querySelectorAll(".topbar,.intro,.settings,#texts,footer").forEach(el => {el.inert = false;});
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  $("present").focus({preventScroll:true});
+}
+function route() {
+  const library = location.hash === "#library";
+  if (library) {playing = false;schedule();syncTransport();leaveProjector();}
+  document.body.classList.toggle("library",library);$("trainerView").hidden = library;
+  $("libraryTitle").textContent = library ? "Библиотека текстов" : "Тексты для занятия";$("libraryIntro").hidden = !library;
+  for (const [id,current] of [["libraryNav",library],["trainerNav",!library]]) {
+    if (current) $(id).setAttribute("aria-current","page");else $(id).removeAttribute("aria-current");
+  }
+}
+function openDialog(dialog) {
+  if (playing) togglePlay();
+  dialog.showModal();
+}
+function openEditor(t) {
+  editing = t?.id || null;$("editorTitle").textContent = editing ? "Редактировать текст" : "Свой текст";
+  $("storyTitle").value = t?.title || "";$("storyBody").value = t?.parts.join("\n\n") || "";
+  $("storyTitle").setCustomValidity("");$("storyBody").setCustomValidity("");
+  openDialog($("editor"));$("storyTitle").focus();
+}
+$("play").onclick = togglePlay;$("next").onclick = () => move(1);$("prev").onclick = () => move(-1);
+$("restart").onclick = () => {playing = false;page = 0;renderVerse();showControls();};
+$("displayMode").onchange = e => {mode = e.target.value;renderVerse();persist();};
+$("levels").onclick = e => {const button=e.target.closest("[data-level]");if (!button) return;
+  level=button.dataset.level;speed=levels[level].speed;syncSettings();paintVisible(0);persist();};
+$("speed").oninput = e => {speed = +e.target.value;syncSettings();persist();};
+$("size").oninput = e => {size = +e.target.value;syncSettings();persist();};
+$("rhythm").onchange = e => {rhythm = e.target.checked;persist();};
+$("present").onclick = enterProjector;$("exitProjector").onclick = leaveProjector;
+$("reader").addEventListener("pointermove",() => {if (projected) showControls();});
+$("reader").addEventListener("pointerdown",() => {if (projected) showControls();});
+$("reader").addEventListener("focusin",() => {if (projected) showControls();});
+document.addEventListener("fullscreenchange",() => {if (!document.fullscreenElement) leaveProjector();});
+window.addEventListener("hashchange",route);
+document.addEventListener("visibilitychange",schedule);
+$("help").onclick = () => openDialog($("guide"));$("newText").onclick = () => openEditor(null);
+document.querySelectorAll("dialog .close").forEach(b => b.onclick = () => b.closest("dialog").close());
+$("cancel").onclick = () => $("editor").close();
+for (const el of [$("storyTitle"),$("storyBody")]) el.oninput = () => el.setCustomValidity("");
+$("editForm").onsubmit = e => {
+  e.preventDefault();
+  const title = $("storyTitle").value.trim(), body = $("storyBody").value.trim();
+  if (!title || !body) {const el = title ? $("storyBody") : $("storyTitle");el.setCustomValidity("Введите текст");el.reportValidity();return;}
+  const t = {id:editing || "own-"+(crypto.randomUUID?.() || Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8)),title,parts:body.split(/\n\s*\n/u).map(s => s.trim()).filter(Boolean)};
+  customs = editing ? customs.map(item => item.id === editing ? t : item) : [...customs,t];
+  $("editor").close();selectStory(t);
+  if (!persist()) notify("Хранилище недоступно. Текст открыт до закрытия страницы.");
+};
+document.addEventListener("keydown",e => {
+  if (document.querySelector("dialog[open]") || $("trainerView").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (projected && e.key === "Escape") {leaveProjector();return;}
+  if (["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName)) return;
+  if (projected && e.key === "Tab") showControls();
+  if (e.code === "Space" && !e.target.closest("button,a")) {e.preventDefault();if (!e.repeat) togglePlay();}
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {e.preventDefault();move(e.key === "ArrowRight" ? 1 : -1);}
+});
+syncSettings();renderVerse();renderCards();route();

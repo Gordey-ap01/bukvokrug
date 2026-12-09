@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f8fb">
+  <meta name="description" content="Буквокруг — упражнение для чтения с вращающимися буквами на экране, проекторе и планшете. Gordey_ap01">
+  <title>Буквокруг — тренажёр чтения · Gordey_ap01</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%237653cd'/%3E%3Ctext x='14' y='47' font-size='46' font-weight='bold' font-family='sans-serif' fill='white'%3EБ%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="topinner">
+    <a class="brand" href="#trainer" aria-label="Буквокруг, тренажёр"><span class="brandmark" aria-hidden="true">б<i></i></span>Буквокруг</a>
+    <nav aria-label="Навигация"><a id="trainerNav" href="#trainer"><i data-icon="orbit"></i>Тренажёр</a><a id="libraryNav" href="#library"><i data-icon="books"></i>Библиотека</a></nav>
+    <button class="help ghost" id="help"><i data-icon="help"></i><span>Как заниматься</span></button>
+  </div></header>
+  <main>
+    <section id="trainerView" aria-labelledby="heading">
+      <div class="intro"><div><h1 id="heading">Вращающиеся буквы</h1><p>Читай текст вслух, пока буквы кружатся на своих местах.</p></div>
+        <button id="present" class="outline"><i data-icon="projector"></i>Режим проектора</button>
+      </div>
+      <div class="workspace">
+        <section class="reader" id="reader" aria-label="Поле для чтения">
+          <div class="stage">
+            <div class="stagehead"><span class="booktag"><i data-icon="book"></i><span id="currentTitle"></span></span>
+              <label class="mode"><select id="displayMode" aria-label="Показ текста"><option value="part">По строфам</option><option value="all">Весь текст</option></select><i data-icon="chevDown"></i></label>
+            </div>
+            <div class="page-scroll" id="pageScroll" tabindex="0" aria-label="Текст упражнения"><div class="sheet"><div id="verse"></div></div></div>
+          </div>
+          <div class="transport">
+            <div class="playgroup"><button id="play" class="primary"><i data-icon="play"></i><span>Начать</span></button>
+              <button id="restart" class="iconbtn" aria-label="Начать с первой строфы" title="Начать с первой строфы"><i data-icon="restart"></i></button></div>
+            <div class="pager"><button class="iconbtn" id="prev" title="Предыдущая строфа" aria-label="Предыдущая строфа"><i data-icon="left"></i></button><span id="pageLabel" aria-live="polite"></span><button class="iconbtn" id="next" title="Следующая строфа" aria-label="Следующая строфа"><i data-icon="right"></i></button></div>
+            <button id="exitProjector" class="outline" hidden><i data-icon="minimize"></i><span>Выйти</span></button>
+          </div>
+        </section>
+        <aside class="settings" aria-labelledby="settingsTitle">
+          <div class="panelheading"><span class="settingicon"><i data-icon="sliders"></i></span><h2 id="settingsTitle">Настройки</h2></div>
+          <fieldset><legend>Сложность</legend><div class="seg" id="levels"><button data-level="easy">Легко</button><button data-level="medium">Средне</button><button data-level="hard">Сложно</button></div></fieldset>
+          <div class="rangeblock"><div class="fieldrow"><label for="speed">Скорость вращения</label><output id="speedOut" for="speed"></output></div><input id="speed" type="range" min="0.25" max="2" step="0.25" value="1"></div>
+          <div class="rangeblock"><div class="fieldrow"><label for="size">Размер букв</label><output id="sizeOut" for="size"></output></div><input id="size" type="range" min="24" max="64" step="2" value="40"></div>
+          <div class="switchrow"><div><label for="rhythm">Разный ритм</label><p>У каждой буквы свой темп</p></div><label class="switch"><input type="checkbox" id="rhythm" checked role="switch"><span></span></label></div>
+        </aside>
+      </div>
+    </section>
+    <section id="texts" aria-labelledby="libraryTitle">
+      <div class="libraryheading"><div><h2 id="libraryTitle">Тексты для занятия</h2><p id="libraryIntro" hidden>Выбери текст для чтения или добавь свой.</p></div><button id="newText" class="textbutton"><i data-icon="plus"></i>Свой текст</button></div>
+      <div class="cards" id="cards"></div>
+    </section>
+  </main>
+  <footer><span class="footbrand">Буквокруг</span><span class="author">Gordey_ap01</span></footer>
+  <dialog id="guide" aria-labelledby="guideTitle"><div class="dialogtop"><h2 id="guideTitle">Как заниматься</h2><button class="close iconbtn" aria-label="Закрыть"><i data-icon="x"></i></button></div>
+    <ol class="guide"><li><strong>Выберите текст</strong><p>Откройте стихотворение из библиотеки или введите свой текст. Пустая строка отделяет одну строфу от другой.</p></li><li><strong>Запустите вращение</strong><p>Нажмите «Начать» и предложите ребёнку прочитать строки вслух. Скорость, размер и ритм можно менять во время чтения.</p></li><li><strong>Переключайте строфы</strong><p>Стрелки листают текст, а кнопка паузы останавливает буквы. Для показа на большом экране включите «Режим проектора».</p></li></ol>
+    <p class="keyhint"><kbd>Пробел</kbd> пауза <kbd>←</kbd><kbd>→</kbd> строфы <kbd>Esc</kbd> выход</p>
+    <details><summary>Примеры из видео</summary><p>В обоих роликах упражнение начинается с 00:00. «Лесные жители» — 19798722939637.mp4. «Ворона и пион» — 19798729231093.mp4. В кадре указано @minrazvit.</p></details>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editorTitle"><form id="editForm"><div class="dialogtop"><h2 id="editorTitle">Свой текст</h2><button class="close iconbtn" type="button" aria-label="Закрыть"><i data-icon="x"></i></button></div>
+    <label for="storyTitle">Название</label><input id="storyTitle" type="text" maxlength="70" required placeholder="Как называется текст?">
+    <label for="storyBody">Текст для чтения</label><textarea id="storyBody" rows="8" maxlength="12000" required aria-describedby="editorHint" placeholder="Напишите или вставьте текст…"></textarea>
+    <p class="muted" id="editorHint">Разделяйте строфы пустой строкой. Текст сохранится в этом браузере.</p>
+    <div class="editactions"><button type="button" id="cancel" class="outline">Отмена</button><button type="submit" class="primary"><i data-icon="book"></i>Открыть в тренажёре</button></div>
+  </form></dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>
