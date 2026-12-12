@@ -7,7 +7,7 @@ async function dataURL(name,mime) {
 }
 let html = await read("index.html");
 let css = await read("app.css");
-for (const [file,mime] of [["nunito.ttf","font/ttf"],["woodland.webp","image/webp"]]) {
+for (const [file,mime] of [["nunito.ttf","font/ttf"],...["woodland","sea","meadow","winter"].map(name=>[name+".webp","image/webp"])]) {
   css = css.replaceAll("assets/"+file,await dataURL(file,mime));
 }
 html = html.replace(/<link rel="stylesheet" href="app\.css(?:\?[^"]*)?">/,()=>"<style>"+css+"</style>");

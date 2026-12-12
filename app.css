@@ -40,7 +40,11 @@ h1{font-size:clamp(32px,3.2vw,48px);font-weight:850;letter-spacing:-.048em}
 .reader,.settings,.card{border:1px solid var(--line);border-radius:20px;background:#fff}
 .reader{display:flex;flex-direction:column;min-width:0;overflow:hidden}
 .stage{position:relative;isolation:isolate;overflow:hidden;background:#faf9f5;flex:1;display:flex;flex-direction:column;min-height:0}
-.backdrop{position:absolute;inset:0;z-index:-1;pointer-events:none;background:#efe8fd url("assets/woodland.webp") center bottom / 100% 100% no-repeat;filter:brightness(var(--paper-light,1))}
+[data-scene="woodland"]{--scene:url("assets/woodland.webp")}
+[data-scene="sea"]{--scene:url("assets/sea.webp")}
+[data-scene="meadow"]{--scene:url("assets/meadow.webp")}
+[data-scene="winter"]{--scene:url("assets/winter.webp")}
+.backdrop{position:absolute;inset:0;z-index:-1;pointer-events:none;background:#efe8fd var(--scene,none) center bottom / 100% 100% no-repeat;filter:brightness(var(--paper-light,1))}
 .backdrop[data-bg="solid"],.backdrop[data-bg="media"]{background:var(--paper-color,#faf9f5)}
 .backdrop img,.backdrop video{display:block;width:100%;height:100%;object-fit:cover}
 .backdrop:not([data-bg="media"])>*{display:none}
@@ -221,4 +225,89 @@ body.projecting .reader{position:fixed;inset:0;width:100%;height:100dvh;border:0
 @media(max-width:700px){.intro{display:block}.introactions{display:grid;grid-template-columns:1fr;margin-top:15px;gap:8px}.projector-button{width:100%;min-height:70px}.projector-copy strong{font-size:23px}.secondary-actions{display:grid;grid-template-columns:1fr 1.25fr}.intro .secondary-actions .outline{margin:0;padding:6px;min-height:44px}.pager{gap:3px}.transport{flex-wrap:wrap;row-gap:6px}.reader.projected .transport{gap:6px 12px}.reader.projected:has(#expandShared:not([hidden])) .sheet{padding-bottom:128px}}
 @media(max-width:380px){.playgroup{gap:2px}.transport{padding-inline:7px}.pager{gap:0}#pageLabel{min-width:41px}}
 @media(max-width:520px){.reader:not(.projected) .transport{column-gap:4px;padding-inline:9px}.reader:not(.projected) .playgroup{gap:4px}.reader:not(.projected) #play{padding-inline:12px}.reader:not(.projected) .pager{margin-inline-start:auto}}
+
+/* Exercise selector and shared scenes */
+#exercisePicker{display:inline-flex;gap:4px;padding:4px;border-radius:15px;background:#eceaf3;margin-top:24px}
+#exercisePicker button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px 19px;font-size:15px;font-weight:800;color:#625b75;border-radius:11px}
+#exercisePicker button:hover{color:var(--deep);background:#f8f6fc}
+#exercisePicker [aria-pressed=true]{color:var(--deep);background:white;box-shadow:0 2px 6px #3726541a}
+#exercisePicker+.intro{margin-top:19px}
+#scenes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;grid-column:1/-1}
+#scenes button{display:flex;align-items:flex-start;justify-content:flex-start;background:#f3eef8 var(--scene) center / 100% 100% no-repeat;border-radius:10px;padding:6px;min-height:66px;box-shadow:inset 0 0 0 1px #34314b1c}
+#scenes span{font-size:12px;font-weight:800;padding:2px 8px;border-radius:7px;background:#ffffffdf}
+#scenes button[aria-pressed=true]{outline:2px solid var(--purple);outline-offset:1px;color:var(--deep)}
+#scenes button:focus-visible{outline-offset:3px;outline:3px solid var(--purple)}
+.shapes button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;flex:auto;min-width:27%}
+.shapes button .ic{width:18px;height:18px}
+.placement,.flip-options{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px}
+.placement{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:15px}
+.placement strong{font-weight:750}
+#positionName{color:var(--muted);font-size:13px;margin:2px 0 10px}
+#positions{display:grid;grid-template-columns:repeat(3,1fr);background:#f3f1f8;padding:3px;border-radius:12px}
+#positions button{display:grid;place-items:center;width:34px;height:30px;border-radius:8px}
+#positions button:before{content:"";width:8px;height:8px;border-radius:50%;background:#a39bb6}
+#positions button:hover{background:#e5dcfa}
+#positions button[aria-pressed=true]{background:var(--purple)}
+#positions button[aria-pressed=true]:before{background:white}
+.placement .switchrow,.flip-options .switchrow{border:0;margin:0;padding:0}
+.flip-options{display:grid;gap:13px}
+.flip-options .switchrow{min-height:29px}
+.reader[data-exercise=flip]:not(.projected) .stage{min-height:354px}
+.reader[data-exercise=flip]:not(.projected) .page-scroll:not(.moving){max-height:430px}
+.reader[data-exercise=flip] .page-scroll.moving{overflow:clip;position:relative;flex:1;max-height:none}
+.reader .page-scroll.moving .sheet{display:block;position:absolute;inset:0;padding-block:0}
+.reader.projected .page-scroll.moving{margin-bottom:70px}
+#spiralField{position:relative;flex:1;min-height:375px}
+#spiralCanvas{position:absolute;inset:0;width:100%;height:100%;filter:brightness(var(--ink-light,1));cursor:pointer}
+.reader.projected #spiralField{min-height:0;margin-bottom:70px}
+.reader.projected #spiralCanvas:focus-visible{outline:none}
+@media(max-width:1000px){
+  .placement{font-size:14px}
+  .placement label:not(.switch){font-size:14px}
+  #positions button{width:30px}
+}
+@media(max-width:850px){
+  #scenes{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .reader[data-exercise=flip]:not(.projected) .page-scroll:not(.moving){max-height:380px}
+  #spiralField{min-height:clamp(286px,83vw,420px)}
+  .placement{justify-content:space-evenly}
+  #positions button{width:42px;height:33px}
+  .flip-options{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}
+  .flip-options .switchrow{grid-column:auto}
+}
+@media(max-width:700px){
+  #exercisePicker{margin-top:14px;display:flex}
+  #exercisePicker button{flex:1;padding:6px;gap:5px;font-size:14px}
+  #exercisePicker+.intro{margin-top:15px}
+  .reader.projected #spiralField,.reader.projected .page-scroll.moving{margin-bottom:116px}
+  .flip-options{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+  #exercisePicker button{flex-direction:column;gap:2px;padding:6px 2px;font-size:13px}
+  #exercisePicker button .ic{width:19px;height:19px}
+  #scenes{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .placement{justify-content:space-between}
+  .reader[data-exercise=flip]:not(.projected) .stage{min-height:290px}
+}
+@media(max-width:369px){
+  #positions button{width:29px}
+  .shapes button,#exercisePicker button{font-size:12px}
+  .placement,.placement label:not(.switch){font-size:13px}
+}
+
+/* Preserve the shore, trees and sky at their natural proportions on tall screens. */
+@media(max-width:850px),(orientation:portrait){
+  .backdrop[data-bg=landscape]{background-size:310% 240%;background-position:center}
+  .backdrop[data-bg=landscape]::before,.backdrop[data-bg=landscape]::after{
+    content:"";position:absolute;inset:0 0 auto;width:100%;aspect-ratio:2.1;max-height:100%;
+    background:var(--scene) center / 100% 100% no-repeat;
+    mask-image:linear-gradient(black 24%,transparent 55%);
+    -webkit-mask-image:linear-gradient(black 24%,transparent 55%)
+  }
+  .backdrop[data-bg=landscape]::after{
+    inset:auto 0 0;
+    mask-image:linear-gradient(transparent 27%,black 58%);
+    -webkit-mask-image:linear-gradient(transparent 27%,black 58%)
+  }
+}
 

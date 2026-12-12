@@ -56,7 +56,9 @@ function createStageStyle(savedStyle,onChange,warn,sharedView = false) {
   const prefs = savedStyle || {};
   const color = (value,fallback) => /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
   const light = value => Number.isFinite(value) ? Math.min(175,Math.max(25,value)) : 100;
+  const sceneName = name => ["woodland","sea","meadow","winter"].includes(name) ? name : "woodland";
   const value = {
+    scene:sceneName(prefs.scene),
     type:["landscape","solid","media"].includes(prefs.type) ? prefs.type : "landscape",
     inkColor:color(prefs.inkColor,"#332b42"),paperColor:color(prefs.paperColor,"#faf9f5"),
     inkLight:light(prefs.inkLight),paperLight:light(prefs.paperLight)
@@ -78,6 +80,9 @@ function createStageStyle(savedStyle,onChange,warn,sharedView = false) {
   }
   function display() {
     backdrop.dataset.bg = value.type;
+    backdrop.dataset.scene = value.scene;
+    byId("scenes").hidden = value.type !== "landscape";
+    byId("scenes").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed",b.dataset.scene === value.scene));
     reader.style.setProperty("--ink-color",value.inkColor);
     reader.style.setProperty("--paper-color",value.paperColor);
     reader.style.setProperty("--ink-light",value.inkLight/100);
@@ -94,6 +99,7 @@ function createStageStyle(savedStyle,onChange,warn,sharedView = false) {
     byId("removeMedia").hidden = !current;
     mediaInfo.textContent = current?.name || "Изображение или видео с устройства";
     setPlaying(wantsPlayback);
+    reader.dispatchEvent(new Event("stylechange"));
   }
   function replaceMedia(media) {
     if (current) {
@@ -123,6 +129,12 @@ function createStageStyle(savedStyle,onChange,warn,sharedView = false) {
     if (!restore) queueWrite("save",file);
     display();
   }
+  byId("scenes").onclick = e => {
+    const choice = e.target.closest("button[data-scene]");
+    if (!choice) return;
+    value.scene = sceneName(choice.dataset.scene);
+    display();onChange();
+  };
   byId("backdropTypes").onclick = e => {
     const choice = e.target.closest("button[data-bg]");
     if (!choice) return;
@@ -160,7 +172,8 @@ function createStageStyle(savedStyle,onChange,warn,sharedView = false) {
     let media;
     try {media = file ? await decodeBackdrop(file) : null;} catch {throw new Error("Браузер планшета не смог открыть фон. Попробуйте обновить браузер или выберите другой формат фона на компьютере.");}
     replaceMedia(media ? {...media,file} : null);
-    Object.assign(value,style);display();
+    for (const key of Object.keys(value)) value[key] = key === "scene" ? sceneName(style.scene) : style[key];
+    display();
   }
   function selectedFile() {
     if (value.type !== "media") return null;

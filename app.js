@@ -2,6 +2,10 @@
 
 const $ = id => document.getElementById(id);
 const paths = {
+  spiral:'<path d="M12 12c0-2 3-2 3 0 0 4-6 4-6 0 0-6 9-6 9 0 0 8-12 8-12 0C6 2 21 2 21 12c0 12-18 12-18 0 0-4 2-8 7-10"/>',
+  flip:'<path d="M3 9 7 3l4 6M5 7h4m4 8 4 6 4-6m-6 2h4M3 12h18M18 4v5m-2-2 2 2 2-2M6 20v-5m-2 2 2-2 2 2"/>',
+  round:'<circle cx="12" cy="12" r="9"/>',square:'<rect x="3.5" y="3.5" width="17" height="17" rx="2"/>',
+  triangle:'<path d="M12 3 22 20H2Z"/>',
   expand: '<path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/>',
   link: '<path d="m10 13 4-4m-5 7-2 2a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 0 2-2a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)"/>',
   orbit: '<ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-38 12 12)"/><circle cx="12" cy="12" r="2"/><path d="M6 4c2-1 5 0 8 3m4 10c1 2 0 4-2 4"/>',
@@ -62,6 +66,10 @@ let page = 0, playing = false, projected = false, frame = 0, previousTime = null
 let hideTimer, noticeTimer, groups = [], observer;
 const letterSizes = saved.letterSizes && typeof saved.letterSizes === "object" ? saved.letterSizes : {};
 const stageStyle = createStageStyle(saved.style,persist,notify,sharedView);
+let exercise=exerciseOptions(saved.exercise);
+const spiral=createSpiral($("spiralCanvas"),openLetterEditor);
+$("reader").addEventListener("stylechange",()=>spiral.recolor(stageStyle.value.inkColor));
+let travel=0;
 let letterChoices = [], chosenLetter = 0;
 function notify(message) {
   clearTimeout(noticeTimer);
@@ -70,7 +78,7 @@ function notify(message) {
 }
 function persist() {
   if (sharedView) return false;
-  try {localStorage.setItem(storageKey,JSON.stringify({customs,story:story.id,level,speed,size,rhythm,mode,letterSizes,style:stageStyle.value}));return true;}
+  try {localStorage.setItem(storageKey,JSON.stringify({customs,story:story.id,level,speed,size,rhythm,mode,exercise,letterSizes,style:stageStyle.value}));return true;}
   catch {return false;}
 }
 function partCount(n) {
@@ -108,6 +116,24 @@ function selectStory(t) {
   if (location.hash !== "#trainer") location.hash = "trainer";
   renderVerse();renderCards();persist();window.scrollTo(0,0);
 }
+function syncExercise() {
+  const {kind,position,drift}=exercise;
+  [$("heading").textContent,$("instruction").textContent]=exerciseHeadings[kind];
+  $("reader").dataset.exercise=kind;
+  $("spiralField").hidden=kind!=="spiral";
+  $("pageScroll").hidden=kind==="spiral";
+  $("pageScroll").classList.toggle("moving",kind==="flip" && exercise.flow!=="still");
+  $("motionPanel").querySelectorAll("[data-for]").forEach(el=>el.hidden=el.dataset.for!==kind);
+  for (const key of ["kind","shape","direction","position","flow"]) {
+    $("trainerView").querySelectorAll("button[data-"+key+"]").forEach(button=>{
+      button.setAttribute("aria-pressed",button.dataset[key]===String(exercise[key]) && !(key==="position" && drift));
+    });
+  }
+  for (const key of ["drift","upside","bottomFirst","backwards","mirror"]) $(key).checked=exercise[key];
+  $("positionName").textContent=drift ? "По всему холсту" : placements[position];
+  document.querySelector('label[for="speed"]').textContent=kind==="spin" ? "Скорость вращения" : "Скорость";
+  $("speed").closest(".rangeblock").hidden=kind==="flip" && exercise.flow==="still";
+}
 function syncSettings() {
   $("levels").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed",b.dataset.level === level));
   $("speed").value = speed;$("size").value = size;$("rhythm").checked = rhythm;$("displayMode").value = mode;
@@ -136,8 +162,25 @@ function paint(letter,dt) {
   letter.el.style.transform = "rotate("+letter.angle.toFixed(2)+"deg) scale("+scale.toFixed(3)+")";
 }
 function paintVisible(dt) {
+  if (exercise.kind==="spiral") {spiral.draw(dt*speed);return;}
+  if (exercise.kind==="flip") {paintFlip(dt*speed);return;}
   for (const group of groups) if (group.visible) for (const letter of group.letters) paint(letter,dt);
 }
+function paintFlip(delta) {
+  const verse=$("verse"), viewport=$("pageScroll");
+  let shift=0;
+  if (exercise.flow!=="still") {
+    const height=viewport.clientHeight, block=verse.offsetHeight;
+    const down=exercise.flow==="down";
+    const start=down ? Math.min((height-block)/2,height-block-12) : Math.max(12,(height-block)/2);
+    travel+=delta*size*.86;
+    const cycle=height+block;
+    if (cycle) shift=down ? (start+block+travel)%cycle-block : height-(height-start+travel)%cycle;
+  }
+  verse.style.transform="translateY("+shift+"px) rotate("+(exercise.upside ? 180 : 0)+"deg) scaleX("+(exercise.mirror ? -1 : 1)+")";
+}
+const resizeFlip=new ResizeObserver(()=>{if (exercise.kind==="flip") paintFlip(0);});
+resizeFlip.observe($("pageScroll"));resizeFlip.observe($("verse"));
 function tick(time) {
   if (!playing) return;
   const dt = previousTime === null ? 0 : Math.min(.09,(time-previousTime)/1000);
@@ -151,8 +194,10 @@ function schedule() {
   if (playing && !document.hidden) frame = requestAnimationFrame(tick);
 }
 function renderVerse() {
-  observer?.disconnect();groups = [];clock = 0;previousTime = null;
+  observer?.disconnect();groups = [];clock = 0;previousTime = null;travel=0;
   const verse = $("verse"), blocks = document.createDocumentFragment();
+  verse.style.removeProperty("transform");
+  const flipped=exercise.kind==="flip", spiralText=[];
   const parts = mode === "all" ? story.parts : [story.parts[page]];
   const lineHeightUnits = parts.reduce((total,part) => total + part.split("\n").length * 1.42, parts.length-1);
   verse.style.setProperty("--reading-lines",lineHeightUnits);
@@ -164,29 +209,48 @@ function renderVerse() {
     let position = 0;
     const block = document.createElement("div");block.className = "versepart";block.setAttribute("aria-hidden","true");
     for (const line of part.split("\n")) {
+      if (spiralText.length) spiralText.push({ch:"  "});
       const row = document.createElement("div");row.className = "verseline";
       const group = {row,letters:[],visible:true};
       for (const token of line.split(/(\s+)/u)) {
-        if (!token || /^\s+$/u.test(token)) {row.append(token);continue;}
+        if (!token || /^\s+$/u.test(token)) {
+          if (exercise.kind==="spiral" && token) spiralText.push({ch:" "});
+          row.append(token);continue;
+        }
         const word = document.createElement("span");word.className = "word";
         for (const char of Array.from(token.normalize("NFC"))) {
-          if (!/\p{L}|\p{N}/u.test(char)) {word.append(char);continue;}
+          if (!/\p{L}|\p{N}/u.test(char)) {
+            if (exercise.kind==="spiral") spiralText.push({ch:char});
+            word.append(char);continue;
+          }
           const el = document.createElement("span");el.className = "glyph";el.textContent = char;
           el.dataset.position = partIndex+"."+position++;
           const percent = letterSizes[story.id]?.[el.dataset.position];
           if (Number.isFinite(percent) && percent >= 50 && percent <= 200) el.style.fontSize = percent+"%";
-          const letter = {el,angle:(random()-.5)*43,phase:random()*Math.PI*2,scale:random()*1.7-.85,rate:.54+random()*1.07,dir:random()<.5 ? -1 : 1};
-          paint(letter,0);group.letters.push(letter);word.append(el);
+          if (exercise.kind==="spin") {
+            const letter = {el,angle:(random()-.5)*43,phase:random()*Math.PI*2,scale:random()*1.7-.85,rate:.54+random()*1.07,dir:random()<.5 ? -1 : 1};
+            paint(letter,0);group.letters.push(letter);
+          } else if (exercise.kind==="spiral") spiralText.push({ch:char,el});
+          word.append(el);
+        }
+        if (flipped && exercise.backwards) {
+          // Reverse punctuation together with the letters, keeping each letter's original ID.
+          word.replaceChildren(...[...word.childNodes].reverse());
         }
         row.append(word);
       }
-      groups.push(group);block.append(row);
+      if (flipped && exercise.backwards) row.replaceChildren(...[...row.childNodes].reverse());
+      groups.push(group);
+      if (flipped && exercise.bottomFirst) block.prepend(row); else block.append(row);
     }
-    blocks.append(block);
+    if (flipped && exercise.bottomFirst) blocks.prepend(block); else blocks.append(block);
   }
   verse.replaceChildren(blocks);$("pageScroll").scrollTop = 0;
+  spiral.reset(exercise.kind==="spiral" ? exercise : null,spiralText,size,stageStyle.value.inkColor);
+  $("spiralCanvas").setAttribute("aria-label",exercise.kind==="spiral" ? spoken.textContent : "");
+  if (flipped) paintFlip(0);
   $("editLetter").disabled = !verse.querySelector(".glyph");
-  if (window.IntersectionObserver) {
+  if (exercise.kind==="spin" && window.IntersectionObserver) {
     const byRow = new Map(groups.map(g => [g.row,g]));
     observer = new IntersectionObserver(entries => {
       for (const e of entries) byRow.get(e.target).visible = e.isIntersecting;
@@ -211,8 +275,8 @@ function showControls() {
 }
 async function enterProjector(native = true) {
   projected = true;document.body.classList.add("projecting");$("reader").classList.add("projected");$("exitProjector").hidden = false;
-  document.querySelectorAll(".topbar,.intro,.settings,#texts,footer").forEach(el => {el.inert = true;});
-  $("pageScroll").scrollTop = 0;$("pageScroll").focus({preventScroll:true});showControls();
+  document.querySelectorAll(".topbar,#exercisePicker,.intro,.settings,#texts,footer").forEach(el => {el.inert = true;});
+  $("pageScroll").scrollTop = 0;$(exercise.kind==="spiral" ? "spiralCanvas" : "pageScroll").focus({preventScroll:true});showControls();
   syncExpandButton();
   try {if (native && $("reader").requestFullscreen) await $("reader").requestFullscreen();} catch { /* The in-page presentation remains available. */ }
 }
@@ -227,7 +291,7 @@ function leaveProjector() {
   if (!projected) return;
   if (sharedView) {location.replace(location.href.split("#")[0]);return;}
   projected = false;document.body.classList.remove("projecting");$("reader").classList.remove("projected");$("exitProjector").hidden = true;showControls();
-  document.querySelectorAll(".topbar,.intro,.settings,#texts,footer").forEach(el => {el.inert = false;});
+  document.querySelectorAll(".topbar,#exercisePicker,.intro,.settings,#texts,footer").forEach(el => {el.inert = false;});
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   $("present").focus({preventScroll:true});
 }
@@ -302,7 +366,7 @@ function setLetterSize(percent) {
   const sizes = letterSizes[story.id] ||= {};
   if (percent === 100) {delete sizes[el.dataset.position];el.style.removeProperty("font-size");}
   else {sizes[el.dataset.position] = percent;el.style.fontSize = percent+"%";}
-  showLetterChoices();persist();
+  spiral.resize(size);showLetterChoices();persist();
 }
 $("editLetter").onclick = () => openLetterEditor();
 $("verse").onclick = e => {const el = e.target.closest(".glyph");if (el) openLetterEditor(el);};
@@ -318,7 +382,30 @@ $("displayMode").onchange = e => {mode = e.target.value;renderVerse();persist();
 $("levels").onclick = e => {const button=e.target.closest("[data-level]");if (!button) return;
   level=button.dataset.level;speed=levels[level].speed;syncSettings();paintVisible(0);persist();};
 $("speed").oninput = e => {speed = +e.target.value;syncSettings();persist();};
-$("size").oninput = e => {size = +e.target.value;syncSettings();persist();};
+$("size").oninput = e => {size = +e.target.value;syncSettings();spiral.resize(size);persist();};
+placements.forEach((name,index)=>{
+  const b=document.createElement("button");
+  b.dataset.position=index;b.title=name;b.setAttribute("aria-label",name);$("positions").append(b);
+});
+for (const [id,key] of [["exercisePicker","kind"],["shapes","shape"],["spiralDirection","direction"],["positions","position"],["flipDirection","flow"]]) {
+  $(id).onclick=e=>{
+    const button=e.target.closest("button");
+    if (!button || button.getAttribute("aria-pressed")==="true") return;
+    if (key==="kind") {playing=false;showSettings("motion");}
+    if (key==="position") {exercise.position=Number(button.dataset.position);exercise.drift=false;}
+    else exercise[key]=button.dataset[key];
+    syncExercise();
+    if (key==="kind" || key==="flow") renderVerse(); else spiral.resize(size);
+    persist();
+  };
+}
+for (const key of ["drift","upside","bottomFirst","backwards","mirror"]) {
+  $(key).onchange=e=>{
+    exercise[key]=e.target.checked;syncExercise();
+    if (key==="drift") spiral.resize(size); else renderVerse();
+    persist();
+  };
+}
 $("rhythm").onchange = e => {rhythm = e.target.checked;persist();};
 $("present").onclick = enterProjector;$("exitProjector").onclick = leaveProjector;
 $("reader").addEventListener("pointermove",() => {if (projected) showControls();});
@@ -366,7 +453,7 @@ document.addEventListener("keydown",e => {
 let shareJob = null, lastShare = null, sharePanelVersion = 0, publisher = null, publishedRevision = null;
 const permanentSelected = () => document.querySelector('input[name="linkKind"]:checked').value === "permanent";
 function currentSnapshot() {
-  return {title:story.title,parts:story.parts,page,mode,level,speed,size,rhythm,sizes:letterSizes[story.id] || {},style:{...stageStyle.value}};
+  return {title:story.title,parts:story.parts,page,mode,level,speed,size,rhythm,exercise:{...exercise},sizes:letterSizes[story.id] || {},style:{...stageStyle.value}};
 }
 function displayLink(link) {
   $("shareURL").value = link;
@@ -379,7 +466,7 @@ async function prepareSharePanel() {
   const generation = ++sharePanelVersion;
   publisher = null;publishedRevision = null;
   const permanent = permanentSelected();
-  $("shareSummary").textContent = story.title;
+  $("shareSummary").textContent = story.title+" · "+exerciseHeadings[exercise.kind][0];
   $("shareStatus").textContent = "";$("shareResult").hidden = true;$("copyLink").hidden = true;$("makeLink").hidden = false;
   $("makeLink").textContent = permanent ? "Создать постоянную ссылку" : "Создать ссылку на копию";
   $("shareHint").textContent = permanent ? "Один QR-код для ваших занятий. После правок нажмите «Обновить занятие». При следующем открытии на планшете появится новая версия." : "Отдельная копия текста, фона и настроек доступна по этой ссылке 90 дней.";
@@ -456,7 +543,8 @@ async function startSharedLesson() {
     story = {id:"own-link-"+id,title:info.title,parts:info.parts};
     page=info.page;mode=info.mode;level=info.level;speed=info.speed;size=info.size;rhythm=info.rhythm;
     letterSizes[story.id]=info.sizes;
-    syncSettings();renderVerse();
+    exercise=exerciseOptions(info.exercise);
+    syncExercise();syncSettings();renderVerse();
     $("lessonOpening").hidden = true;document.documentElement.classList.remove("opening-lesson");
     await enterProjector(false);
     openedLive = live && revision ? {id,revision} : null;
@@ -484,4 +572,4 @@ window.addEventListener("pageshow",event=>{if (event.persisted) checkReturnedLes
 $("retryLesson").onclick = startSharedLesson;
 $("reader").addEventListener("playbackgesture",()=>{if (playing) togglePlay();});
 if (sharedView) startSharedLesson();
-else {syncSettings();renderVerse();renderCards();route();}
+else {syncExercise();syncSettings();renderVerse();renderCards();route();}

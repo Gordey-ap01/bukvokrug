@@ -1,6 +1,6 @@
 "use strict";
 
-const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=4";
+const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=5";
 const lessonsAPI = "https://bukvokrug-gordey-ap01.diemhuong10041998.chatgpt.site/api/lessons";
 const mediaLimit = 64 * 1024 * 1024;
 const headerLimit = 512 * 1024 - 32;
