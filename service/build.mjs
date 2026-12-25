@@ -11,6 +11,8 @@ for (const [file,mime] of [["nunito.ttf","font/ttf"],...["woodland","sea","meado
   css = css.replaceAll("assets/"+file,await dataURL(file,mime));
 }
 html = html.replace(/<link rel="stylesheet" href="app\.css(?:\?[^"]*)?">/,()=>"<style>"+css+"</style>");
+const activitiesCss=await read("activities.css");
+html=html.replace(/<link rel="stylesheet" href="activities\.css(?:\?[^"]*)?">/,()=>"<style>"+activitiesCss+"</style>");
 const illustrations = {};
 for (const name of ["hare","crow","pencil"]) illustrations[name] = await dataURL(name+".webp","image/webp");
 let scripts = "";
@@ -25,5 +27,6 @@ const licenses = (await Promise.all(["assets/OFL-Nunito.txt","vendor/qrcode-LICE
 html = html.replace("</body>",()=>'<script>const illustrations = '+JSON.stringify(illustrations)+'</script>\n'+scripts+"<!-- "+licenses+" -->\n</body>");
 await mkdir(new URL("server/",dist),{recursive:true});
 const worker = await readFile(new URL("worker.mjs",import.meta.url),"utf8");
-await writeFile(new URL("server/index.js",dist),"const APP_HTML="+JSON.stringify(html)+";\n"+worker);
+const workshop=await read("games/index.html");
+await writeFile(new URL("server/index.js",dist),"const APP_HTML="+JSON.stringify(html)+";\nconst WORKSHOP_HTML="+JSON.stringify(workshop)+";\n"+worker);
 if (process.argv[2]) await writeFile(process.argv[2],html);

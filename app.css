@@ -27,6 +27,15 @@ nav a,.ghost,.outline,.primary,.textbutton,.iconbtn{display:inline-flex;align-it
 nav a{font-size:15px;padding:10px 15px;border-radius:11px;color:#686475}
 nav a[aria-current="page"]{color:var(--deep);background:#f1ecfb}
 nav a .ic,.help .ic{width:18px;height:18px}
+.topbar nav a{white-space:nowrap}
+.topbar nav a:hover{color:var(--deep);background:#f5f2fb}
+@media(max-width:700px){
+  .topbar .topinner{justify-content:space-between;gap:0;padding-top:10px}
+  .topbar nav{order:2;width:100%;padding:8px 0;justify-content:space-between}
+  .topbar nav a{gap:6px;padding:8px 6px}
+  .topbar .help{order:1}
+}
+@media(max-width:370px){.topbar nav a{gap:4px;padding-inline:4px}.topbar nav a .ic{display:none}}
 .help{margin-left:auto;color:#635f71;font-size:14px;min-height:44px}
 .help:hover,.textbutton:hover{color:var(--deep)}
 .help>.ic{margin:0;min-height:0}
@@ -231,7 +240,16 @@ body.projecting .reader{position:fixed;inset:0;width:100%;height:100dvh;border:0
 #exercisePicker button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px 19px;font-size:15px;font-weight:800;color:#625b75;border-radius:11px}
 #exercisePicker button:hover{color:var(--deep);background:#f8f6fc}
 #exercisePicker [aria-pressed=true]{color:var(--deep);background:white;box-shadow:0 2px 6px #3726541a}
-#exercisePicker+.intro{margin-top:19px}
+#exercisePicker~.intro{margin-top:19px}
+footer{flex-wrap:wrap;gap:8px 18px}
+footer .author{margin-left:auto}
+footer a:hover{text-decoration:underline}
+@media(max-width:800px){
+  #trainerView #exercisePicker{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+  #trainerView #exercisePicker button{grid-column:span 2;padding:6px 2px;gap:5px}
+  #trainerView #exercisePicker [data-game]{grid-column:span 3;flex-direction:row}
+}
+@media(max-width:520px){footer .author{margin-left:0}}
 #scenes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;grid-column:1/-1}
 #scenes button{display:flex;align-items:flex-start;justify-content:flex-start;background:#f3eef8 var(--scene) center / 100% 100% no-repeat;border-radius:10px;padding:6px;min-height:66px;box-shadow:inset 0 0 0 1px #34314b1c}
 #scenes span{font-size:12px;font-weight:800;padding:2px 8px;border-radius:7px;background:#ffffffdf}

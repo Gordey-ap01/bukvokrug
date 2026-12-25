@@ -43,8 +43,13 @@ async function verifyPublication(request,id,revision) {
 export default {
   async fetch(request,env,ctx) {
     const url = new URL(request.url);
-    if (url.pathname === "/" || url.pathname === "/index.html") {
-      return new Response(request.method==="HEAD" ? null : APP_HTML,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache","Referrer-Policy":"no-referrer"}});
+    if(url.pathname==="/games") return Response.redirect(new URL("/games/",url).href,301);
+    const workshop=url.pathname==="/games/" || url.pathname==="/games/index.html";
+    if (workshop || url.pathname === "/" || url.pathname === "/index.html") {
+      return new Response(request.method==="HEAD" ? null : (workshop?WORKSHOP_HTML:APP_HTML),{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-cache","Referrer-Policy":"no-referrer"}});
+    }
+    if (["/games/handbook.pdf","/games/print.pdf","/games/Gordey_ap01.zip"].includes(url.pathname)) {
+      return Response.redirect("https://gordey-ap01.github.io/bukvokrug"+url.pathname,302);
     }
     const origin = request.headers.get("Origin");
     const headers = new Headers({"Vary":"Origin","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Type":"application/octet-stream"});

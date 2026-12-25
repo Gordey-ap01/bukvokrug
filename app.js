@@ -2,6 +2,8 @@
 
 const $ = id => document.getElementById(id);
 const paths = {
+  games:'<path d="M7 6h10c3 0 4 4 5 11 0 3-3 3-5 1l-2-3H9l-2 3c-2 2-5 2-5-1C3 10 4 6 7 6Z"/><path d="M6 11h4m-2-2v4m7-3h.1m2.8 2h.1"/>',
+  window:'<rect x="3" y="3" width="15" height="15" rx="3"/><path d="M17 17l5 5M8 8h.1m5 0h.1m-5 5h.1m5 0h.1" stroke-width="2.6"/>',
   spiral:'<path d="M12 12c0-2 3-2 3 0 0 4-6 4-6 0 0-6 9-6 9 0 0 8-12 8-12 0C6 2 21 2 21 12c0 12-18 12-18 0 0-4 2-8 7-10"/>',
   flip:'<path d="M3 9 7 3l4 6M5 7h4m4 8 4 6 4-6m-6 2h4M3 12h18M18 4v5m-2-2 2 2 2-2M6 20v-5m-2 2 2-2 2 2"/>',
   round:'<circle cx="12" cy="12" r="9"/>',square:'<rect x="3.5" y="3.5" width="17" height="17" rx="2"/>',
@@ -27,6 +29,7 @@ function icon(name) {
   return '<svg aria-hidden="true" focusable="false" class="ic '+name+'" viewBox="0 0 24 24">'+paths[name]+'</svg>';
 }
 document.querySelectorAll("[data-icon]").forEach(el => {el.outerHTML = icon(el.dataset.icon);});
+if(location.protocol==="file:") $("workshopNav").href=new URL("games/",publicTrainer).href;
 
 const examples = [
   {id:"forest", title:"Лесные жители", image:"hare", source:"Из видео", parts:[
@@ -297,7 +300,13 @@ function leaveProjector() {
 }
 function route() {
   const library = location.hash === "#library";
-  if (library) {playing = false;schedule();syncTransport();leaveProjector();}
+  const game = ["#tales","#window"].includes(location.hash) ? location.hash.slice(1) : "";
+  $("trainerView").setAttribute("aria-labelledby",game?"bk-heading":"heading");
+  if (library || game) {playing = false;schedule();syncTransport();leaveProjector();}
+  document.querySelectorAll("#trainerView>.intro,#trainerView>.workspace,#texts").forEach(el=>el.hidden=!!game);
+  document.querySelectorAll("#exercisePicker button").forEach(b=>b.setAttribute("aria-pressed",game ? b.dataset.game===game : b.dataset.kind===exercise.kind));
+  Bukvi.open(game,allTexts());
+  if(game) window.scrollTo(0,0);
   document.body.classList.toggle("library",library);$("trainerView").hidden = library;
   $("libraryTitle").textContent = library ? "Библиотека текстов" : "Тексты для занятия";$("libraryIntro").hidden = !library;
   for (const [id,current] of [["libraryNav",library],["trainerNav",!library]]) {
@@ -391,6 +400,8 @@ for (const [id,key] of [["exercisePicker","kind"],["shapes","shape"],["spiralDir
   $(id).onclick=e=>{
     const button=e.target.closest("button");
     if (!button || button.getAttribute("aria-pressed")==="true") return;
+    if (button.dataset.game) {location.hash=button.dataset.game;return;}
+    if (key==="kind" && !$("bk-root").hidden) location.hash="trainer";
     if (key==="kind") {playing=false;showSettings("motion");}
     if (key==="position") {exercise.position=Number(button.dataset.position);exercise.drift=false;}
     else exercise[key]=button.dataset[key];
@@ -443,7 +454,7 @@ $("editForm").onsubmit = e => {
   if (!persist()) notify("Хранилище недоступно. Текст открыт до закрытия страницы.");
 };
 document.addEventListener("keydown",e => {
-  if (document.querySelector("dialog[open]") || $("trainerView").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$("bk-root").hidden || document.querySelector("dialog[open]") || $("trainerView").hidden || e.ctrlKey || e.metaKey || e.altKey) return;
   if (projected && e.key === "Escape") {leaveProjector();return;}
   if (["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName)) return;
   if (projected && e.key === "Tab") showControls();
