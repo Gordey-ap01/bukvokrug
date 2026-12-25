@@ -550,6 +550,16 @@ async function startSharedLesson() {
   const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),180000);
   try {
     const {info,file,id,live,revision} = await readLessonLink(location.hash,controller.signal);
+    if(info.kind==="picture-story"){
+      const incoming=Bukvi.decodeStory(JSON.parse(await file.text()));
+      Bukvi.tales([],incoming);
+      $("lessonOpening").hidden=true;
+      document.documentElement.classList.remove("opening-lesson");
+      openedLive=live&&revision?{id,revision}:null;
+      $("bk-title").tabIndex=-1;
+      $("bk-title").focus({preventScroll:true});
+      return;
+    }
     await stageStyle.applyShared(info.style,file);
     story = {id:"own-link-"+id,title:info.title,parts:info.parts};
     page=info.page;mode=info.mode;level=info.level;speed=info.speed;size=info.size;rhythm=info.rhythm;

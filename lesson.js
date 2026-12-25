@@ -1,6 +1,6 @@
 "use strict";
 
-const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=7";
+const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=8";
 const lessonsAPI = "https://bukvokrug-gordey-ap01.diemhuong10041998.chatgpt.site/api/lessons";
 const mediaLimit = 64 * 1024 * 1024;
 const headerLimit = 512 * 1024 - 32;
@@ -44,7 +44,7 @@ async function createLessonLink(snapshot,file,signal) {
 }
 // IndexedDB can retain a non-exportable signing key across restarts. A read/write
 // transaction picks exactly one channel when two tabs create it simultaneously.
-function authorRecord(change) {
+function authorRecord(change,channel="main") {
   return new Promise((resolve,reject) => {
     const open = indexedDB.open("bukvokrug-publisher",1);
     open.onupgradeneeded = () => open.result.createObjectStore("channels");
@@ -52,11 +52,11 @@ function authorRecord(change) {
     open.onsuccess = () => {
       const db = open.result;
       const tx = db.transaction("channels",change ? "readwrite" : "readonly");
-      const store = tx.objectStore("channels"), read = store.get("main");
+      const store = tx.objectStore("channels"), read = store.get(channel);
       let value;
       read.onsuccess = () => {
         value = change ? change(read.result) : read.result;
-        if (change && value !== read.result) store.put(value,"main");
+        if (change && value !== read.result) store.put(value,channel);
       };
       tx.oncomplete = () => {db.close();resolve(value);};
       tx.onabort = () => {db.close();reject(new Error("Не удалось сохранить ключ управления в этом браузере."));};
@@ -67,19 +67,19 @@ async function sha256Hex(bytes) {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
   return Array.from(hash,b=>b.toString(16).padStart(2,"0")).join("");
 }
-async function getOrCreateAuthor() {
-  const existing = await authorRecord();
+async function getOrCreateAuthor(channel="main") {
+  const existing = await authorRecord(null,channel);
   if (existing) return existing;
   const keys = await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
   const publicBytes = new Uint8Array(await crypto.subtle.exportKey("raw",keys.publicKey));
   const candidate = {id:await sha256Hex(publicBytes),signingKey:keys.privateKey,publicKey:keyToString(publicBytes),
     readKey:keyToString(crypto.getRandomValues(new Uint8Array(32))),revision:null};
-  return authorRecord(old=>old || candidate);
+  return authorRecord(old=>old || candidate,channel);
 }
-function permanentLink(author) {
+function permanentLink(author,view="lesson") {
   // Keep the printed QR independent of frontend release numbers.
   const url = new URL(publicTrainer);
-  url.search = "?view=lesson";url.hash = "lesson=2."+author.id+"."+author.readKey;
+  url.search = "?view="+view;url.hash = "lesson=2."+author.id+"."+author.readKey;
   return url.href;
 }
 async function liveRevision(id,signal) {
@@ -89,7 +89,7 @@ async function liveRevision(id,signal) {
   if (!r.ok || !revision) throw new Error("Не удалось проверить опубликованную версию. Проверьте подключение к интернету.");
   return revision;
 }
-async function publishPermanent(author,revision,snapshot,file,signal) {
+async function publishPermanent(author,revision,snapshot,file,signal,channel="main",fingerprint=null) {
   const key = await crypto.subtle.importKey("raw",stringToBytes(author.readKey),"AES-GCM",false,["encrypt"]);
   const body = await encryptLesson(snapshot,file,key);
   const digest = await sha256Hex(await body.arrayBuffer());
@@ -99,12 +99,17 @@ async function publishPermanent(author,revision,snapshot,file,signal) {
   const proof = [author.publicKey,keyToString(signature),digest].join(".");
   const result = await uploadLesson(lessonsAPI+"/live/"+author.id,body,{"X-Lesson-Proof":proof,"X-Lesson-Revision":previous},signal);
   if (!/^[0-9a-f]{32}$/.test(result.revision)) throw new Error("Сервис не подтвердил обновление занятия.");
-  await authorRecord(old=>old?.id===author.id ? {...old,revision:result.revision} : old);
+  await authorRecord(old=>old?.id===author.id ? {...old,revision:result.revision,fingerprint} : old,channel);
   return result.revision;
 }
 function validateLesson(info,mediaBytes) {
   const invalid = () => {throw new Error("Данные занятия повреждены или созданы в неподдерживаемой версии.");};
   if (!info || info.v !== 1 || typeof info.title !== "string" || !info.title.trim() || info.title.length>150) invalid();
+  // Keep uploaded illustrations in the encrypted file, outside the small metadata header.
+  if(info.kind==="picture-story"){
+    if(info.media?.type!=="application/json" || info.media.name!=="story.json" || !mediaBytes || mediaBytes>8*1024*1024)invalid();
+    return;
+  }
   if (!Array.isArray(info.parts) || !info.parts.length || info.parts.length>6001 ||
       !info.parts.every(p=>typeof p === "string" && p.trim()) || info.parts.join("\n\n").length>12000) invalid();
   if (!["easy","medium","hard"].includes(info.level) || !["all","part"].includes(info.mode) ||

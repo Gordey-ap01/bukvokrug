@@ -4,6 +4,9 @@
   const $=id=>document.getElementById("bk-"+id);
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const paths={
+    qr:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h4m-7 0v4h3m4-7v.1m0 7v-.1M6.5 6.5h.1m10.9 0h.1m-11.1 11h.1",
+    copy:"M9 9h12v12H9zM15 5V3H3v12h2",
+    send:"M4 13v8h16v-8M12 16V3m-5 5 5-5 5 5",
     full:"M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",close:"M6 6l12 12M6 18 18 6",
     print:"M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1",
     edit:"M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4",plus:"M12 4v16M4 12h16",

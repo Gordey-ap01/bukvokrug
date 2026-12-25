@@ -32,6 +32,30 @@
     }));
   }
   const defaults={id:"cloud",mode:"open",view:"part",font:29,pic:140,gap:180,density:"all",paper:"warm",upper:false};
+  const choices={mode:["open","quiz","both","plain"],view:["part","all"],density:["all","2","3"],paper:["warm","snow","mint","blue","night"]};
+  const limits={font:[18,54,1],pic:[90,220,5],gap:[130,240,10]};
+  function settings(value,strict=false){
+    const result={};
+    function set(k,ok){
+      if(strict&&!ok)throw new Error("Не удалось прочитать настройки сказки. Попросите новую ссылку.");
+      result[k]=ok?value[k]:defaults[k];
+    }
+    for(const [k,list] of Object.entries(choices))set(k,list.includes(value?.[k]));
+    for(const [k,[min,max,step]] of Object.entries(limits)){
+      const v=value?.[k];set(k,Number.isInteger(v)&&v>=min&&v<=max&&(v-min)%step===0);
+    }
+    set("upper",typeof value?.upper==="boolean");
+    return result;
+  }
+  function decodeStory(data){
+    const t=data?.story,answers=data?.answers;
+    if(data?.format!=="bukvokrug-reading-1"||!valid(t)||t.auto!==false||
+      !Number.isInteger(data.page)||data.page<0||data.page>=split(t.body).length||
+      !Array.isArray(answers)||answers.length>12000||!answers.every(i=>Number.isInteger(i)&&i>=0&&i<12000)){
+      throw new Error("Не удалось открыть сказку. Попросите автора создать ссылку заново.");
+    }
+    return {story:{title:t.title,body:t.body,pics:t.pics,auto:false},settings:settings(data.settings,true),page:data.page,answers};
+  }
   const shown=(o,item)=>item.value&&(o.density==="all"||item.index%Number(o.density)===0);
   function markup(blocks,render){
     // Keep the comma or full stop with a pictogram, even at the edge of a printed line.
@@ -50,22 +74,49 @@
     });
     return `<div class="bk-paper-story" style="text-transform:${o.upper?"uppercase":"none"};font-size:${Math.min(24,o.font*.58)}pt;line-height:${o.gap/100}">${body}</div>`;
   }
-  function tales(trainerTexts=[]){
-    let own=load("talesV1",[]);
+  function tales(trainerTexts=[],incoming=null){
+    let own=incoming?[]:load("talesV1",[]);
     own=Array.isArray(own)?own.filter(t=>valid(t)&&typeof t.id==="string"&&t.id.startsWith("own-")):[];
     const shelf=()=>[...stories,...own];
-    const o={...defaults,...load("readingV1",{})};
-    let tale=shelf().find(t=>t.id===o.id)||stories[0],parts,page=0,revealed=new Set(),challenge;
+    const last=incoming?{}:load("readingV1",{});
+    let tale=incoming?.story||shelf().find(t=>t.id===last.id)||stories[0],parts,page=0,revealed=new Set(),challenge;
+    const prefKey=t=>"reading."+t.id;
+    const o={...settings(incoming?.settings||load(prefKey(tale),last)),id:tale.id};
+    function remember(){save("readingV1",o);save(prefKey(tale),settings(o));}
+    function applySettings(value){
+      Object.assign(o,settings(value));
+      for(const k of Object.keys(choices))$(k).value=o[k];
+      for(const k of Object.keys(limits)){
+        $(k).value=o[k];$(k+"Out").value=o[k]+(k==="font"?" пкс":"%");
+      }
+      $("upper").checked=o.upper;
+    }
+    function snapshot(){
+      // Resolve the dictionary now. A later vocabulary change must not change this assignment.
+      const words=parts.flat().filter(t=>t.value);
+      const pics=Object.fromEntries(words.map(t=>[normalize(t.text),t.value]));
+      return {id:tale.id,count:words.filter(item=>shown(o,item)).length,total:parts.length,
+        data:{format:"bukvokrug-reading-1",story:{title:tale.title,body:tale.body,auto:false,pics},
+          settings:settings(o),page:o.view==="part"?page:0,answers:[...revealed].filter(i=>shown(o,words[i])).sort((a,b)=>a-b)}};
+    }
+    if(incoming){
+      $("root").hidden=false;
+      document.body.classList.add("bk-receiving");
+      document.title=tale.title+" · Буквокруг";
+      document.getElementById("trainerView").setAttribute("aria-labelledby","bk-heading");
+    }
     let draft,chosen,previewTimer;
     const dialog=(id,title,body)=>`<dialog class="bk-dialog" id="bk-${id}" aria-labelledby="bk-${id}Title"><div class="bk-dialogtop"><h2 id="bk-${id}Title">${title}</h2><button class="bk-x" type="button" aria-label="Закрыть" data-dismiss>${icon("close")}</button></div>${body}</dialog>`;
-    frame("Сказки в картинках","Читай вслух и называй картинки по смыслу.",btn("compose","Своя сказка","plus","bk-colour"),
+    const actions=incoming?btn("first","Сначала","reset"):
+      btn("compose","Своя сказка","plus","bk-colour")+btn("share","QR и ссылка","qr","bk-main");
+    frame(incoming?"Буквокруг":"Сказки в картинках",incoming?"":"Читай вслух и называй картинки по смыслу.",actions,
       `<div class="bk-book">
-        <div class="bk-booktop"><div id="bk-caption"></div><div class="bk-quick"><h2 id="bk-title"></h2><select id="bk-quick" aria-label="Выбрать сказку"></select></div><div id="bk-count" role="status"></div></div>
+        <div class="bk-booktop"><div id="bk-caption"></div><div class="bk-quick"><h2 id="bk-title"></h2>${incoming?"":'<select id="bk-quick" aria-label="Выбрать сказку"></select>'}</div><div id="bk-count" role="status"></div></div>
         <div id="bk-tale" tabindex="0" aria-label="Текст сказки"></div>
         <div id="bk-tip" role="status"></div>
       </div>
       <div class="bk-bar">${btn("reveal","Показать слова","check")}<div class="bk-pager">${btn("prev","Назад","prev")}<b id="bk-page"></b>${btn("next","Дальше","next","bk-main")}</div></div>`,
-      `<label class="bk-field">Сказка<select id="bk-shelf"></select></label>
+      incoming?"":`<label class="bk-field">Сказка<select id="bk-shelf"></select></label>
        <div class="bk-tools">${btn("edit","Изменить","edit")}${btn("export","Скачать","save")}${btn("import","Загрузить","load")}</div>
        <input id="bk-json" hidden type="file" accept=".txt,text/plain,.json,application/json">
        ${select("mode","Как читать",{open:"Нажми и открой слово",quiz:"Выбери слово",both:"Картинки и слова",plain:"Только текст"},o.mode)}
@@ -78,9 +129,12 @@
        ${range("gap","Между строками",130,240,o.gap,"%",10)}
        ${check("upper","Заглавные буквы",o.upper)}
        ${select("paper","Бумага",{warm:"Сливочная",snow:"Белая",mint:"Мятная",blue:"Голубая",night:"Тёмная"},o.paper)}
-       <p class="bk-tip">Свои сказки сохраняются в этом браузере. Можно загрузить текст из TXT или перенести сказку с картинками на другое устройство через файл JSON.</p>`);
+       ${btn("defaultStyle","Сбросить настройки чтения","reset")}
+       <p class="bk-tip">Оформление запоминается для каждой сказки. «Скачать» сохранит файл со сказкой и настройками. Через «Загрузить» можно открыть его или текст TXT.</p>`);
+    $("full").classList.toggle("bk-main",!!incoming);
     $("root").insertAdjacentHTML("beforeend",
-      dialog("quiz","Какое слово подходит?",'<div id="bk-question"></div><div id="bk-options"></div><p id="bk-quizStatus" role="status"></p>')+
+      dialog("quiz","Какое слово подходит?",'<div id="bk-question"></div><div id="bk-options"></div><p id="bk-quizStatus" role="status"></p>'));
+    if(!incoming)$("root").insertAdjacentHTML("beforeend",
       dialog("editor","Своя сказка",`<div class="bk-editgrid">
         <div class="bk-form">
           ${trainerTexts.length?select("from","Взять из библиотеки",Object.fromEntries([["","Вставить свой текст"],...trainerTexts.map((t,i)=>["t"+i,t.title])]),""):""}
@@ -100,6 +154,7 @@
           </div>
         </div>
       </div>
+      <p class="bk-tip" role="status" id="bk-draftStatus"></p>
       <p class="bk-problem" role="alert" id="bk-problem"></p>
       <div class="bk-dialogbar">${btn("delete","Удалить","", "bk-danger")}${btn("cancel","Отмена")}${btn("store","Сохранить и читать","check","bk-main")}</div>`));
     $("root").querySelectorAll("[data-dismiss]").forEach(b=>b.onclick=()=>b.closest("dialog").close());
@@ -111,8 +166,9 @@
       }
     }
     const current=()=>o.view==="part"?[parts[page]]:parts;
-    function selectTale(t,scroll=true){
-      tale=t;o.id=t.id;parts=parse(t);page=0;revealed.clear();options();render();save("readingV1",o);
+    function selectTale(t,scroll=true,override=null){
+      if(override||t.id!==tale.id)applySettings(override||load(prefKey(t),o));
+      tale=t;o.id=t.id;parts=parse(t);page=0;revealed.clear();options();render();remember();
       if(scroll)$("tale").closest(".bk-play").scrollIntoView({block:"nearest"});
     }
     function style(){
@@ -121,7 +177,7 @@
       book.style.setProperty("--font",o.font+"px");book.style.setProperty("--pic",o.pic+"%");
       book.style.setProperty("--gap",o.gap/100);
       book.classList.toggle("bk-upper",o.upper);
-      $("pic").disabled=$("density").disabled=o.mode==="plain";
+      if(!incoming)$("pic").disabled=$("density").disabled=o.mode==="plain";
     }
     function progress(){
       const items=current().flat().filter(item=>shown(o,item));
@@ -130,7 +186,7 @@
       $("count").textContent=reading&&items.length?`${count} из ${items.length}`:"";
       $("reveal").hidden=!items.length||!reading;
       $("reveal").innerHTML=icon(count===items.length?"reset":"check")+(count===items.length?"Скрыть слова":"Показать слова");
-      $("tip").textContent=!items.length?"На этой странице нет картинок. Добавьте их через «Изменить».":!reading?"":count===items.length?"Все слова открыты. Прочитай ещё раз!":o.mode==="quiz"?"Нажми на картинку и выбери слово.":"Назови картинку и нажми на неё для проверки.";
+      $("tip").textContent=!items.length?(incoming?"":"На этой странице нет картинок. Добавьте их через «Изменить»."):!reading?"":count===items.length?"Все слова открыты. Прочитай ещё раз!":o.mode==="quiz"?"Нажми на картинку и выбери слово.":"Назови картинку и нажми на неё для проверки.";
       $("tip").hidden=!$("tip").textContent;
     }
     function render(){
@@ -191,15 +247,29 @@
       list.forEach(t=>reset?revealed.delete(t.index):revealed.add(t.index));
       const scroll=$("tale").scrollTop;render();$("tale").scrollTop=scroll;
     };
+    if(incoming){
+      $("root").querySelector(".bk-panel").remove();
+      $("print").remove();
+      $("heading").insertAdjacentHTML("afterend",'<button type="button" class="bk-signature" id="bk-by" aria-label="Об авторе Gordey_ap01">Gordey_ap01</button>');
+      $("root").insertAdjacentHTML("beforeend",dialog("author","Об авторе",'<div class="bk-contact">'+B.contacts.replaceAll(" &nbsp; · &nbsp; ","")+'</div>'));
+      $("by").onclick=()=>$("author").showModal();
+      $("author").querySelector("[data-dismiss]").onclick=()=>$("author").close();
+      parts=parse(tale);page=incoming.page;revealed=new Set(incoming.answers);
+      $("first").onclick=()=>{page=0;revealed.clear();render();};
+      render();
+      return;
+    }
+    B.setupTaleShare(snapshot);
     $("shelf").onchange=$("quick").onchange=e=>selectTale(shelf().find(t=>t.id===e.target.value));
+    $("defaultStyle").onclick=()=>{applySettings(defaults);revealed.clear();render();remember();};
     for(const k of ["mode","view","density","paper","upper"])$(k).onchange=e=>{
       o[k]=k==="upper"?e.target.checked:e.target.value;
       if(k==="mode")revealed.clear();
       if(k==="upper"||k==="paper")style();else render();
-      save("readingV1",o);
+      remember();
     };
     for(const k of ["font","pic","gap"])$(k).oninput=e=>{
-      o[k]=+e.target.value;$(k+"Out").value=o[k]+(k==="font"?" пкс":"%");style();save("readingV1",o);
+      o[k]=+e.target.value;$(k+"Out").value=o[k]+(k==="font"?" пкс":"%");style();remember();
     };
     $("print").onclick=()=>print([[tale.title,paperStory(tale,o)]]);
     function preview(){
@@ -224,7 +294,30 @@
         $("palette").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.pic===value));
       }
     }
+    // Keep an unfinished edit private to this tab, separate from the saved story.
+    const draftKey="bukvokrug.draft."+location.pathname;
+    const editor=$("editor");
+    let dirty=false,draftTimer;
+    function backup(){
+      clearTimeout(draftTimer);
+      if(!dirty||!draft||!editor.open||!editor.isConnected)return;
+      const state={...draft,title:$("name").value,body:$("body").value,auto:$("autoPic").checked,settings:draft.settings||settings(o)};
+      try{
+        sessionStorage.setItem(draftKey,JSON.stringify(state));
+        $("draftStatus").textContent="Черновик сохранён в этой вкладке. Для постоянного сохранения нажмите «Сохранить и читать».";
+      }catch{
+        $("draftStatus").textContent="Не удалось сохранить черновик. Сохраните сказку перед перезагрузкой.";
+      }
+    }
+    function changed(){
+      dirty=true;clearTimeout(draftTimer);draftTimer=setTimeout(backup,400);
+    }
+    function clearDraft(){
+      dirty=false;clearTimeout(draftTimer);
+      try{sessionStorage.removeItem(draftKey);}catch{}
+    }
     function openEditor(t){
+      dirty=false;$("draftStatus").textContent="";
       const id=t?.id?.startsWith("own-")?t.id:null;
       draft={id,title:t?.title||"",body:t?.body||"",auto:t?.auto!==false,pics:Object.assign(Object.create(null),t?.pics)};
       $("editorTitle").textContent=id?"Изменить сказку":t?"Копия сказки":"Своя сказка";
@@ -234,19 +327,34 @@
       $("emoji").value=$("problem").textContent="";chosen=null;
       $("search").value="";filterPictures();
       preview();$("editor").showModal();$("editor").scrollTop=0;$("body").focus({preventScroll:true});
+      window.addEventListener("pagehide",backup);
     }
+    function resumeDraft(){
+      let t;
+      try{t=JSON.parse(sessionStorage.getItem(draftKey));}catch{return;}
+      if(!t||typeof t.title!=="string"||t.title.length>100||typeof t.body!=="string"||
+        !valid({...t,title:"Черновик",body:"…"}))return;
+      if(!own.some(item=>item.id===t.id))t.id=null;
+      openEditor(t);draft.settings=settings(t.settings);dirty=true;
+      $("editorTitle").textContent="Восстановленный черновик";
+      $("draftStatus").textContent="Мы восстановили несохранённые изменения в этой вкладке.";
+    }
+    $("name").oninput=changed;
     $("compose").onclick=()=>openEditor();
     $("edit").onclick=()=>openEditor(tale);
     $("cancel").onclick=()=>$("editor").close();
-    $("editor").onclose=()=>{clearTimeout(previewTimer);draft=null;};
+    editor.onclose=()=>{
+      window.removeEventListener("pagehide",backup);
+      clearDraft();clearTimeout(previewTimer);draft=null;
+    };
     if($("from"))$("from").onchange=e=>{
       const src=trainerTexts[Number(e.target.value.slice(1))];
       if(!e.target.value||!src)return;
       if($("body").value.trim()&&!confirm("Заменить текст в редакторе?")){e.target.value="";return;}
-      $("name").value=src.title;$("body").value=src.parts.join("\n\n");chosen=null;preview();
+      $("name").value=src.title.slice(0,100);$("body").value=src.parts.join("\n\n");chosen=null;preview();changed();
     };
-    $("body").oninput=()=>{clearTimeout(previewTimer);chosen=null;previewTimer=setTimeout(preview,140);};
-    $("autoPic").onchange=preview;
+    $("body").oninput=()=>{clearTimeout(previewTimer);chosen=null;previewTimer=setTimeout(preview,140);changed();};
+    $("autoPic").onchange=()=>{preview();changed();};
     $("preview").onclick=e=>{
       const b=e.target.closest("[data-pick]");if(!b)return;
       chosen=normalize(b.dataset.pick);$("problem").textContent="";preview();
@@ -264,7 +372,7 @@
     const assign=value=>{
       if(!chosen)return;
       if(value===undefined)delete draft.pics[chosen];else draft.pics[chosen]=value;
-      $("problem").textContent="";preview();
+      $("problem").textContent="";preview();changed();
     };
     $("palette").onclick=e=>{const b=e.target.closest("[data-pic]");if(b)assign(b.dataset.pic);};
     $("remove").onclick=()=>assign(null);
@@ -290,7 +398,7 @@
         canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
         const uri=canvas.toDataURL("image/webp",.9);
         if(!validImage(uri))throw Error();
-        if(original===draft&&draft){draft.pics[word]=uri;preview();}
+        if(original===draft&&draft){draft.pics[word]=uri;preview();changed();}
       }catch{if(original===draft&&draft)$("problem").textContent="Выберите рисунок PNG, JPG или WebP до 12 МБ.";}
       finally{store.disabled=false;}
     };
@@ -305,20 +413,21 @@
       const title=$("name").value.trim()||Array.from(body.split("\n")[0]).slice(0,45).join("");
       const used=new Set(parse(draft).flat().filter(t=>t.word).map(t=>normalize(t.text)));
       const pics=Object.fromEntries(Object.entries(draft.pics).filter(([w])=>used.has(w)));
-      const t={...draft,body,title,pics,id:draft.id||"own-"+(crypto.randomUUID?.()||Date.now())};
+      const t={body,title,pics,auto:draft.auto,id:draft.id||"own-"+(crypto.randomUUID?.()||Date.now())};
       own=draft.id?own.map(s=>s.id===t.id?t:s):[t,...own];
       $("editor").close();
-      if(o.mode==="plain"){o.mode="open";$("mode").value=o.mode;}
-      commit();selectTale(t);
+      const style=draft.settings||(!draft.id&&o.mode==="plain"?{...o,mode:"open"}:o);
+      commit();selectTale(t,true,style);
     };
     $("delete").onclick=()=>{
       if(draft.id&&confirm("Удалить эту сказку из браузера?")){
-        own=own.filter(t=>t.id!==draft.id);$("editor").close();commit();selectTale(stories[0]);
+        own=own.filter(t=>t.id!==draft.id);try{localStorage.removeItem("bukvokrug."+prefKey(draft));}catch{}
+        $("editor").close();commit();selectTale(stories[0]);
       }
     };
     $("export").onclick=()=>{
       const data={format:"bukvokrug-tale-1",author:"Gordey_ap01",email:"gordey.ap01@yandex.ru",phone:"+79098622998",
-        title:tale.title,body:tale.body,auto:tale.auto!==false,pics:tale.pics||{}};
+        title:tale.title,body:tale.body,auto:tale.auto!==false,pics:tale.pics||{},settings:settings(o)};
       const a=document.createElement("a");
       a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
       a.download=tale.title.replace(/[^\p{L}\d -]/gu,"_")+" — Gordey_ap01.json";a.click();
@@ -336,10 +445,10 @@
         }
         const t=JSON.parse(await file.text());
         if(t.format!=="bukvokrug-tale-1"||!valid(t))throw Error();
-        $("error").textContent="";openEditor({...t,id:null});
+        $("error").textContent="";openEditor({...t,id:null});if(t.settings)draft.settings=settings(t.settings);
       }catch{$("error").textContent="Не удалось прочитать сказку. Выберите текст TXT в UTF-8 или файл JSON, сохранённый кнопкой «Скачать».";}
     };
-    selectTale(tale,false);
+    selectTale(tale,false);resumeDraft();
   }
-  Object.assign(B,{tales,paperStory});
+  Object.assign(B,{tales,paperStory,decodeStory});
 })(Bukvi);
