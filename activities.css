@@ -275,6 +275,14 @@ body.bk-projecting #bk-root.bk-full{position:fixed;inset:0;z-index:1000;width:10
 .bk-receiving #bk-root .bk-token[aria-pressed=true]{min-height:40px}
 .bk-receiving .bk-token img,.bk-receiving .bk-token svg{flex-shrink:0}
 .bk-receiving .bk-buttons{flex:none;width:auto}
+.bk-boardView:not(.bk-projecting) #bk-board{width:min(100%,max(180px,100dvh - 194px) * var(--w) / var(--h))}
+.bk-boardView .bk-play{overflow:auto}
+.bk-boardView .bk-arena{flex:1 0 auto}
+.bk-boardView .bk-bar{justify-content:center}
+@media(max-width:640px) and (orientation:portrait){
+  .bk-boardView:not(.bk-projecting) #bk-board{width:min(100%,max(200px,100dvh - 325px) * var(--w) / var(--h))}
+  .bk-boardView #bk-root .bk-bar .bk-btn{font-size:14px;padding:6px 9px}
+}
 .bk-receiving .bk-bar{padding-bottom:max(12px,env(safe-area-inset-bottom))}
 .bk-receiving #bk-root.bk-full #bk-first{display:inline-flex}
 #bk-root .bk-tools .bk-btn{min-height:40px}

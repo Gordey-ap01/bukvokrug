@@ -29,7 +29,7 @@ function icon(name) {
   return '<svg aria-hidden="true" focusable="false" class="ic '+name+'" viewBox="0 0 24 24">'+paths[name]+'</svg>';
 }
 document.querySelectorAll("[data-icon]").forEach(el => {el.outerHTML = icon(el.dataset.icon);});
-if(location.protocol==="file:") $("workshopNav").href=new URL("games/",publicTrainer).href;
+if(location.protocol==="file:") $("workshopNav").href=publicWorkshop;
 
 const examples = [
   {id:"forest", title:"Лесные жители", image:"hare", source:"Из видео", parts:[
@@ -462,12 +462,16 @@ document.addEventListener("keydown",e => {
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {e.preventDefault();move(e.key === "ArrowRight" ? 1 : -1);}
 });
 let shareJob = null, lastShare = null, sharePanelVersion = 0, publisher = null, publishedRevision = null;
-const permanentSelected = () => document.querySelector('input[name="linkKind"]:checked').value === "permanent";
+const linkKind = () => document.querySelector('input[name="linkKind"]:checked').value;
+const permanentSelected = () => linkKind()!=="copy";
+const trainerChannel = () => linkKind()==="legacy"?"main":"trainer:"+exercise.kind;
 function currentSnapshot() {
   return {title:story.title,parts:story.parts,page,mode,level,speed,size,rhythm,exercise:{...exercise},sizes:letterSizes[story.id] || {},style:{...stageStyle.value}};
 }
 function displayLink(link) {
   $("shareURL").value = link;
+  $("openLesson").href=link;
+  $("sendLesson").hidden=!navigator.share;
   showLessonQR($("shareQR"),link);
   $("shareResult").hidden = false;$("makeLink").hidden = !permanentSelected();$("copyLink").hidden = false;
   if (permanentSelected()) $("makeLink").textContent = "Обновить занятие";
@@ -480,20 +484,22 @@ async function prepareSharePanel() {
   $("shareSummary").textContent = story.title+" · "+exerciseHeadings[exercise.kind][0];
   $("shareStatus").textContent = "";$("shareResult").hidden = true;$("copyLink").hidden = true;$("makeLink").hidden = false;
   $("makeLink").textContent = permanent ? "Создать постоянную ссылку" : "Создать ссылку на копию";
-  $("shareHint").textContent = permanent ? "Один QR-код для ваших занятий. После правок нажмите «Обновить занятие». При следующем открытии на планшете появится новая версия." : "Отдельная копия текста, фона и настроек доступна по этой ссылке 90 дней.";
+  $("shareHint").textContent = permanent ? (linkKind()==="legacy"?"Выбрана прежняя общая ссылка. Обновление заменит на ней текущее занятие.":"У каждого упражнения свой код. После правок обновите занятие в этом браузере и откройте ссылку на планшете заново.") : "Отдельная копия текста, фона и настроек доступна по этой ссылке 90 дней.";
   $("makeLink").disabled = permanent;
   if (permanent) {
     const request = new AbortController();
     const timer = setTimeout(()=>request.abort(),15000);
     try {
-      const owner = await authorRecord();
+      const owner = await authorRecord(null,trainerChannel());
       if (generation !== sharePanelVersion) return;
       publisher = owner;
-      if (owner?.revision) {publishedRevision = owner.revision;displayLink(permanentLink(owner));}
       const revision = owner ? await liveRevision(owner.id,request.signal) : null;
       if (generation !== sharePanelVersion) return;
       publishedRevision = revision;
-      if (revision) displayLink(permanentLink(owner));
+      if (revision) {
+        $("makeLink").textContent="Обновить занятие";
+        $("shareStatus").textContent="Код уже есть. Нажмите «Обновить занятие», чтобы отправить текущие настройки по прежнему QR.";
+      }
       $("makeLink").disabled = false;
     } catch {
       if (generation === sharePanelVersion) {
@@ -508,6 +514,8 @@ async function prepareSharePanel() {
   } catch { /* If a file is still opening, the author can retry creating the link. */ }
 }
 $("shareLesson").onclick = () => {
+  $("legacyQR").hidden=true;
+  authorRecord().then(record=>{$("legacyQR").hidden=!record?.revision;}).catch(()=>{});
   document.querySelector('input[name="linkKind"][value="permanent"]').checked = true;
   openDialog($("shareDialog"));prepareSharePanel();
 };
@@ -520,8 +528,9 @@ $("makeLink").onclick = async () => {
   try {
     const snapshot = currentSnapshot(), file = stageStyle.selectedFile();
     if (permanentSelected()) {
-      const owner = publisher || await getOrCreateAuthor();
-      const revision = await publishPermanent(owner,publishedRevision,snapshot,file,job.signal);
+      const channel=trainerChannel();
+      const owner = publisher || await getOrCreateAuthor(channel);
+      const revision = await publishPermanent(owner,publishedRevision,snapshot,file,job.signal,channel);
       if (shareJob !== job) return;
       const updating = Boolean(publishedRevision);
       publisher = owner;publishedRevision = revision;
@@ -538,6 +547,11 @@ $("makeLink").onclick = async () => {
   } finally {clearTimeout(timer);if (shareJob===job) {shareJob=null;$("makeLink").disabled=false;document.querySelector(".share-options").disabled=false;}}
 };
 $("shareDialog").addEventListener("close",()=>{sharePanelVersion++;shareJob?.abort();shareJob=null;document.querySelector(".share-options").disabled=false;});
+$("saveLesson").onclick=()=>Bukvi.saveQR($("shareQR"),story.title+" — "+exerciseHeadings[exercise.kind][0]);
+$("sendLesson").onclick=async()=>{
+  try{await navigator.share({title:story.title,url:$("shareURL").value});}
+  catch(e){if(e.name!=="AbortError")$("shareStatus").textContent="Скопируйте ссылку и отправьте её в удобном приложении.";}
+};
 $("copyLink").onclick = async () => {
   try {await navigator.clipboard.writeText($("shareURL").value);$("shareStatus").textContent = "Ссылка скопирована.";}
   catch {$("shareURL").focus();$("shareURL").select();$("shareStatus").textContent = "Ссылка выделена. Выберите «Копировать» в меню устройства.";}
@@ -550,6 +564,13 @@ async function startSharedLesson() {
   const controller = new AbortController(), timer = setTimeout(()=>controller.abort(),180000);
   try {
     const {info,file,id,live,revision} = await readLessonLink(location.hash,controller.signal);
+    if(info.kind==="window-game"){
+      Bukvi.windowGame(Bukvi.readBoard(JSON.parse(await file.text())));
+      $("lessonOpening").hidden=true;
+      document.documentElement.classList.remove("opening-lesson");
+      openedLive=live&&revision?{id,revision}:null;
+      return;
+    }
     if(info.kind==="picture-story"){
       const incoming=Bukvi.decodeStory(JSON.parse(await file.text()));
       Bukvi.tales([],incoming);

@@ -124,12 +124,34 @@
   };
   const defaults={...presets.photo,kind:"photo",rounds:5,hint:true,auto:false};
   const clamp=(a,b,x)=>Math.min(b,Math.max(a,x));
-  function windowGame(){
-    const config={...defaults,...load("windowV1",{})};
+  function readBoard(data){
+    const bad=()=>{throw new Error("Не удалось прочитать поле игры. Попросите новую ссылку.");};
+    const c=data?.config,integer=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
+    const validKeys=(v,set)=>typeof v==="string"&&v.length&&v.length<=Object.keys(set).length&&
+      new Set(v).size===v.length&&[...v].every(k=>Object.hasOwn(set,k));
+    if(data?.format!=="bukvokrug-window-1"||!c||!integer(c.w,4,12)||!integer(c.h,4,12)||!integer(c.n,2,4)||
+      !integer(c.rounds,1,121)||![c.every,c.hint,c.auto].every(x=>typeof x==="boolean")||
+      !validKeys(c.colors,colors)||!validKeys(c.shapes,figures)||![...Object.keys(presets),"custom"].includes(c.kind))bad();
+    const {grid,order,page}=data;
+    if(!Array.isArray(grid)||grid.length!==c.h||grid.some(row=>!Array.isArray(row)||row.length!==c.w||
+      row.some(v=>typeof v!=="string"||v.length!==2||!c.colors.includes(v[0])||!c.shapes.includes(v[1]))))bad();
+    const pool=new Map(targets(grid,c.n).map(card=>[card.id,card]));
+    if(!Array.isArray(order)||order.length!==(c.every?pool.size:Math.min(c.rounds,pool.size))||
+      !integer(page,0,order.length-1)||new Set(order).size!==order.length||!order.every(id=>pool.has(id)))bad();
+    return {config:c,grid,cards:order.map(id=>pool.get(id)),page};
+  }
+  function windowGame(incoming=null){
+    const config=incoming?.config||{...defaults,every:false,...load("windowV1",{})};
+    if(incoming){
+      $("root").hidden=false;
+      document.body.classList.add("bk-receiving","bk-boardView");
+      document.title="Найди сочетание в окошке · Буквокруг";
+      document.getElementById("trainerView").setAttribute("aria-labelledby","bk-heading");
+    }
     let grid,cards,index,x,y,solved,drag,helped,wrong;
     const buttons=(spec,name,key)=>`<fieldset><legend>${name}</legend><div class="bk-swatches">${Object.keys(spec).map(k=>
       `<button type="button" title="${spec[k][0]}" aria-label="${spec[k][0]}" data-${key}="${k}">${tile(key==="colors"?k+"c":"b"+k)}</button>`).join("")}</div></fieldset>`;
-    frame("Найди сочетание в окошке","Передвинь рамку так, чтобы фигуры в ней совпали с образцом.","",
+    frame(incoming?"Окошко":"Найди сочетание в окошке","Передвинь рамку так, чтобы фигуры в ней совпали с образцом.",incoming?"":btn("share","QR и ссылка","qr","bk-main"),
       `<div class="bk-arena">
         <div class="bk-sample"><strong>Образец</strong><div id="bk-target" class="bk-tiles"></div>
         <div class="bk-turn"><b id="bk-turn"></b><progress id="bk-progress"></progress></div>
@@ -197,11 +219,16 @@
     function reset(){
       const {w,h,n}=config;
       const randomGrid=()=>Array.from({length:h},()=>Array.from({length:w},()=>pick(config.colors)+pick(config.shapes)));
-      grid=config.kind==="photo"?source:randomGrid();
+      grid=incoming?.grid||(config.kind==="photo"?source:randomGrid());
       const arena=board.parentElement;
       arena.style.setProperty("--w",w);arena.style.setProperty("--h",h);
       board.innerHTML=grid.flat().map(tile).join("")+`<div id="bk-lens" role="img" style="width:${n*100/w}%;height:${n*100/h}%"></div>`;
-      deal();
+      if(incoming){
+        cards=incoming.cards;index=helped=wrong=0;
+        if(!board.dataset.started){index=incoming.page;board.dataset.started="yes";}
+        $("help").hidden=!config.hint;
+        show();
+      }else deal();
     }
     function verify(){
       if(solved){
@@ -263,6 +290,19 @@
       if(offset){e.preventDefault();move(x+offset[0],y+offset[1]);}
       if(e.key==="Enter"||e.key===" "){e.preventDefault();if(!e.repeat)verify();}
     };
+    if(incoming){
+      $("root").querySelector(".bk-panel").remove();$("print").remove();
+      $("heading").insertAdjacentHTML("afterend",'<span class="bk-signature">Gordey_ap01</span>');
+      $("new").innerHTML=icon("reset")+"Сначала";
+      $("root").querySelector(".bk-sample strong").textContent="Найди образец";
+      reset();return;
+    }
+    B.setupShare(()=>({
+      id:"board",title:"Найди сочетание в окошке",total:cards.length,validate:readBoard,
+      details:`Поле ${config.w} × ${config.h} · Окошко ${config.n} × ${config.n} · Карточек — ${cards.length}`,
+      data:{format:"bukvokrug-window-1",config:{...config},grid,order:cards.map(c=>c.id),page:index}
+    }),"window");
+    $("full").classList.remove("bk-main");
     function change(){
       if(config.w===config.n&&config.h===config.n)config.w++;
       reset();save("windowV1",config);
@@ -288,7 +328,7 @@
     $("print").onclick=()=>print(sheets(grid,config.n,cards));
     reset();
   }
-  Object.assign(B,{$,esc,icon,btn,range,select,check,shuffle,load,save,print,frame,contacts,
+  Object.assign(B,{$,esc,icon,btn,range,select,check,shuffle,load,save,print,frame,contacts,windowGame,readBoard,
     open(kind,texts){
       collapse();
       const root=$("root");

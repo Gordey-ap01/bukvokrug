@@ -1,6 +1,7 @@
 "use strict";
 
-const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=8";
+const publicTrainer = "https://gordey-ap01.github.io/bukvokrug/?v=9";
+const publicWorkshop = new URL("games/?v=9",publicTrainer).href;
 const lessonsAPI = "https://bukvokrug-gordey-ap01.diemhuong10041998.chatgpt.site/api/lessons";
 const mediaLimit = 64 * 1024 * 1024;
 const headerLimit = 512 * 1024 - 32;
@@ -40,7 +41,8 @@ async function createLessonLink(snapshot,file,signal) {
   const result = await uploadLesson(lessonsAPI,body,{},signal);
   if (!/^\d{13}-[a-f0-9-]{36}$/.test(result.id)) throw new Error("Сервис не подтвердил сохранение занятия.");
   const rawKey = new Uint8Array(await crypto.subtle.exportKey("raw",key));
-  return {link:publicTrainer+sharePrefix+"1."+result.id+"."+keyToString(rawKey),expires:result.expires};
+  const destination=snapshot.kind==="workshop-game"?publicWorkshop:publicTrainer;
+  return {link:destination+sharePrefix+"1."+result.id+"."+keyToString(rawKey),expires:result.expires};
 }
 // IndexedDB can retain a non-exportable signing key across restarts. A read/write
 // transaction picks exactly one channel when two tabs create it simultaneously.
@@ -78,7 +80,7 @@ async function getOrCreateAuthor(channel="main") {
 }
 function permanentLink(author,view="lesson") {
   // Keep the printed QR independent of frontend release numbers.
-  const url = new URL(publicTrainer);
+  const url = new URL(view==="game"?publicWorkshop:publicTrainer);
   url.search = "?view="+view;url.hash = "lesson=2."+author.id+"."+author.readKey;
   return url.href;
 }
@@ -106,8 +108,9 @@ function validateLesson(info,mediaBytes) {
   const invalid = () => {throw new Error("Данные занятия повреждены или созданы в неподдерживаемой версии.");};
   if (!info || info.v !== 1 || typeof info.title !== "string" || !info.title.trim() || info.title.length>150) invalid();
   // Keep uploaded illustrations in the encrypted file, outside the small metadata header.
-  if(info.kind==="picture-story"){
-    if(info.media?.type!=="application/json" || info.media.name!=="story.json" || !mediaBytes || mediaBytes>8*1024*1024)invalid();
+  if(["picture-story","window-game","workshop-game"].includes(info.kind)){
+    const story=info.kind==="picture-story";
+    if(info.media?.type!=="application/json" || info.media.name!==(story?"story.json":"game.json") || !mediaBytes || mediaBytes>(story?8*1024*1024:128*1024))invalid();
     return;
   }
   if (!Array.isArray(info.parts) || !info.parts.length || info.parts.length>6001 ||

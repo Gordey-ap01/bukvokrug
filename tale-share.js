@@ -20,9 +20,14 @@
     const a=document.createElement("a");
     a.href=sheet.toDataURL("image/png");a.download="QR — "+title.replace(/[^\p{L}\d -]/gu,"_")+" — Gordey_ap01.png";a.click();
   }
-  B.setupTaleShare=snapshot=>{
+  B.saveQR=saveQR;
+  B.setupTaleShare=snapshot=>B.setupShare(snapshot,"tale");
+  B.setupShare=(snapshot,view,trigger=$("share"))=>{
+    const tale=view==="tale",workshop=view==="game";
+    const kind=tale?"picture-story":workshop?"workshop-game":"window-game";
+    const noun=tale?"сказки":"игры";
     $("root").insertAdjacentHTML("beforeend",`<dialog class="bk-dialog" id="bk-sharing" aria-labelledby="bk-sharingTitle">
-      <div class="bk-dialogtop"><h2 id="bk-sharingTitle">Сказка на планшете</h2><button class="bk-x" type="button" aria-label="Закрыть" id="bk-endShare">${icon("close")}</button></div>
+      <div class="bk-dialogtop"><h2 id="bk-sharingTitle">${tale?"Сказка":"Игра"} на планшете</h2><button class="bk-x" type="button" aria-label="Закрыть" id="bk-endShare">${icon("close")}</button></div>
       <div class="bk-sendSetup">
       <div class="bk-share-info"><strong id="bk-shareTitle"></strong><p id="bk-shareDetails"></p></div>
       <fieldset id="bk-sendOptions">
@@ -37,22 +42,23 @@
       </fieldset>
       </div>
       <div id="bk-readyLink" hidden>
-        <canvas id="bk-code" role="img" aria-label="QR-код для чтения сказки"></canvas>
-        <div class="bk-linkline"><input id="bk-address" type="url" aria-label="Ссылка на сказку" readonly spellcheck="false">
+        <canvas id="bk-code" role="img" aria-label="QR-код занятия"></canvas>
+        <div class="bk-linkline"><input id="bk-address" type="url" aria-label="Ссылка на занятие" readonly spellcheck="false">
           ${btn("copyAddress","Скопировать","copy","bk-main")}</div>
         <div class="bk-linkActions">
-          <a id="bk-testLink" target="_blank" rel="noopener noreferrer">Открыть сказку</a>
+          <a id="bk-testLink" target="_blank" rel="noopener noreferrer">Открыть ${tale?"сказку":"игру"}</a>
           ${btn("saveCode","Скачать QR","save")}${btn("sendStory","Отправить","send")}
         </div>
       </div>
       <p role="status" id="bk-sendStatus"></p>
       ${btn("publishStory","Создать QR-код и ссылку","qr","bk-main")}
-      <p class="bk-tip">Любой, у кого есть ссылка или код, сможет прочитать эту сказку. Другие сказки и редактор останутся у вас.</p>
+      <p class="bk-tip">Любой, у кого есть ссылка или код, сможет ${tale?"прочитать эту сказку. Другие сказки и редактор останутся у вас.":"открыть эту игру. Настройки на планшете будут скрыты."}</p>
     </dialog>`);
     const dialog=$("sharing"),status=$("sendStatus"),submit=$("publishStory"),group=$("sendOptions");
     const current=$("currentPart"),answers=$("withWords"),address=$("address"),live=$("useLive");
     let source,channel,job,version=0,author,revision;
     function payload(){
+      if(!tale)return {...source.data,page:current.checked?source.data.page:0};
       return {...source.data,page:current.checked?source.data.page:0,answers:answers.checked?source.data.answers:[]};
     }
     function present(link,message){
@@ -85,8 +91,8 @@
       reset();author=null;revision=null;
       const ticket=version;
       $("shareNote").textContent=live.checked?
-        "Отдельный код этой сказки. Обновляйте его после правок в этом браузере. На планшете откройте ссылку заново.":
-        "Сохранится этот вариант сказки. Дальнейшие правки его не изменят.";
+        "Отдельный код этой "+noun+". Обновляйте его после правок в этом браузере. На планшете откройте ссылку заново.":
+        "Сохранится этот вариант "+noun+". Дальнейшие правки его не изменят.";
       if(!window.crypto?.subtle){
         submit.disabled=true;fail("Для создания ссылки откройте сайт через HTTPS в современном браузере.");return;
       }
@@ -107,10 +113,10 @@
         if(ticket!==version)return;
         author=owner;revision=remote;status.textContent="";submit.disabled=false;
         if(remote&&remote===owner.revision&&owner.fingerprint===hash){
-          present(permanentLink(owner,"tale"),"Код уже готов. Наведите на него камеру планшета.");
+          present(permanentLink(owner,view),"Код уже готов. Наведите на него камеру планшета.");
         }else if(remote){
           status.textContent="По этому коду пока открывается другая версия. После обновления сам код останется прежним.";
-          submit.innerHTML=icon("reset")+"Обновить сказку по прежнему QR";
+          submit.innerHTML=icon("reset")+"Обновить "+(tale?"сказку":"игру")+" по прежнему QR";
         }
       }catch{
         if(ticket===version){
@@ -120,14 +126,16 @@
         }
       }finally{clearTimeout(timer);if(ticket===version)job=null;}
     }
-    $("share").onclick=()=>{
-      source=snapshot();channel="story:"+source.id;
-      const {story,settings,page,answers:opened}=source.data;
-      $("shareTitle").textContent=story.title;
-      const imageInfo=settings.mode==="plain"?"Без картинок":"Картинок — "+source.count;
-      $("shareDetails").textContent=[$("mode").selectedOptions[0].textContent,imageInfo,settings.font+" пкс"].join(" · ");
+    trigger.onclick=()=>{
+      source=snapshot();channel=(tale?"story":view)+":"+source.id;
+      const {story,settings,page,answers:opened=[]}=source.data;
+      $("shareTitle").textContent=tale?story.title:source.title;
+      if(tale){
+        const imageInfo=settings.mode==="plain"?"Без картинок":"Картинок — "+source.count;
+        $("shareDetails").textContent=[$("mode").selectedOptions[0].textContent,imageInfo,settings.font+" пкс"].join(" · ");
+      }else $("shareDetails").textContent=source.details;
       current.parentElement.hidden=page===0;current.checked=page>0;
-      current.nextSibling.textContent=`Начать с части ${page+1} из ${source.total}`;
+      current.nextSibling.textContent=`Начать с ${tale?"части":workshop?"раунда":"карточки"} ${page+1} из ${source.total}`;
       answers.parentElement.hidden=!opened.length;answers.checked=false;
       $("useCopy").checked=true;
       dialog.showModal();dialog.scrollTop=0;prepare();
@@ -139,12 +147,13 @@
       const controller=job=new AbortController();
       const timer=setTimeout(()=>controller.abort(),90000);
       submit.disabled=true;group.disabled=true;status.classList.remove("bk-problem");
-      status.textContent="Сохраняем сказку с картинками…";
+      status.textContent=tale?"Сохраняем сказку с картинками…":"Сохраняем игру и настройки…";
       try{
-        const data=payload();B.decodeStory(data);
-        const info={kind:"picture-story",title:data.story.title};
+        const data=payload();
+        if(tale)B.decodeStory(data);else source.validate(data);
+        const info={kind,title:tale?data.story.title:source.title};
         const json=JSON.stringify(data);
-        const file=new File([json],"story.json",{type:"application/json"});
+        const file=new File([json],tale?"story.json":"game.json",{type:"application/json"});
         if(file.size>8*1024*1024)throw new Error("Сказка больше 8 МБ. Уменьшите число загруженных рисунков.");
         if(live.checked){
           const owner=author||await getOrCreateAuthor(channel);
@@ -152,7 +161,7 @@
           if(ticket!==version)return;
           await publishPermanent(owner,revision,info,file,controller.signal,channel,fingerprint);
           if(ticket!==version)return;
-          present(permanentLink(owner,"tale"),revision?"Сказка обновлена. Откройте прежнюю ссылку на планшете заново.":"Готово! Наведите камеру планшета на код или скопируйте ссылку.");
+          present(permanentLink(owner,view),revision?"Готово! Откройте прежнюю ссылку на планшете заново.":"Готово! Наведите камеру планшета на код или скопируйте ссылку.");
         }else{
           const copy=await createLessonLink(info,file,controller.signal);
           if(ticket!==version)return;
@@ -161,7 +170,7 @@
         }
       }catch(error){
         if(ticket===version)fail(error instanceof TypeError||controller.signal.aborted?
-          "Не удалось связаться с хранилищем. Проверьте интернет и повторите. Сказка осталась у вас.":error.message);
+          "Не удалось связаться с хранилищем. Проверьте интернет и повторите.":error.message);
       }finally{
         clearTimeout(timer);
         if(ticket===version){job=null;submit.disabled=false;group.disabled=false;}
@@ -174,9 +183,9 @@
       try{await navigator.clipboard.writeText(address.value);status.textContent="Ссылка скопирована.";}
       catch{address.focus();address.select();status.textContent="Ссылка выделена. Выберите «Копировать» в меню устройства.";}
     };
-    $("saveCode").onclick=()=>saveQR($("code"),source.data.story.title);
+    $("saveCode").onclick=()=>saveQR($("code"),$("shareTitle").textContent);
     $("sendStory").onclick=async()=>{
-      try{await navigator.share({title:source.data.story.title,url:address.value});}
+      try{await navigator.share({title:$("shareTitle").textContent,url:address.value});}
       catch(e){if(e.name!=="AbortError")status.textContent="Скопируйте ссылку и отправьте её в удобном приложении.";}
     };
   };
