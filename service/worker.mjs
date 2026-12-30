@@ -43,6 +43,7 @@ async function verifyPublication(request,id,revision) {
 export default {
   async fetch(request,env,ctx) {
     const url = new URL(request.url);
+    if(url.pathname==="/games/hare" || url.pathname.startsWith("/games/hare/")) return Response.redirect("https://gordey-ap01.github.io/bukvokrug"+url.pathname+(url.pathname==="/games/hare"?"/":"")+url.search,302);
     if(url.pathname==="/games") return Response.redirect(new URL("/games/",url).href,301);
     const workshop=url.pathname==="/games/" || url.pathname==="/games/index.html";
     if (workshop || url.pathname === "/" || url.pathname === "/index.html") {

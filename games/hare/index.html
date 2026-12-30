@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Заяц и ворона · Буквокруг · Gordey_ap01</title>
+<meta name="description" content="Два листочка, уши и перо. Сыграйте в «Зайца и ворону» вместе с ребёнком 3–7 лет. Ролик, истории, карточки и рисунки для печати.">
+<meta name="theme-color" content="#fcfbf5"><meta property="og:image" content="https://gordey-ap01.github.io/bukvokrug/games/hare/cover-wide.jpg">
+<link rel="preload" href="../../assets/nunito.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="copy.js" defer></script><script src="desk.js" defer></script>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+<symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></symbol>
+<symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8q0 2 2 2"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 5q0-3.5 3-2l12 7q3 2 0 4L9 21q-3 1.5-3-2Z"/></symbol>
+<symbol id="paper" viewBox="0 0 24 24"><rect x="3" y="3" rx="2" width="13" height="15" transform="rotate(-8,9,10)"/><path d="M19 6l2 1v13l-12 1-1-2"/></symbol>
+<symbol id="print" viewBox="0 0 24 24"><path d="M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+</defs></svg>
+<header><div class="wrap bar">
+<a class="brand" href="../../"><b>б</b>Буквокруг</a>
+<a class="home" href="../">Все игры</a>
+<a class="zip solid" href="Bukvokrug-01.zip" download><svg><use href="#down"/></svg>Скачать всё <span>· 29 МБ</span></a>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<div class="intro">
+<div class="eyebrow">Игра № 01 <i></i> 3–7 лет</div>
+<h1>Заяц и ворона</h1>
+<p>Увидишь зайца — коснись стола. Увидишь ворону — дай ладошкам отдохнуть.</p>
+</div>
+<button class="poster" id="start" type="button" aria-label="Смотреть ролик «Заяц и ворона» со звуком, 26 секунд"><img src="play.webp" width="1440" height="810" alt="Заяц на лугу и ворона с лепестком на двух бумажных карточках"><b><svg><use href="#play"/></svg></b><span>0:26</span></button>
+<div class="go"><a class="solid" href="../?game=1"><svg><use href="#paper"/></svg>Играть</a><a href="print-02.pdf" target="_blank" rel="noopener"><svg><use href="#print"/></svg>Лист для печати</a></div>
+</section>
+<section class="library" id="materials">
+<div class="rail"><h2>Материалы дня</h2>
+<nav aria-label="Материалы по формату">
+<button data-show="movie" aria-pressed="true">Ролики</button>
+<button data-show="story" aria-pressed="false">Сториз</button>
+<button data-show="card" aria-pressed="false">Карточки</button>
+<button data-show="copy" aria-pressed="false">Тексты</button>
+</nav></div>
+<section id="shelf" aria-live="polite"></section>
+<noscript><a href="vk.mp4">Открыть ролик</a> · <a href="texts.txt">Тексты для публикаций</a></noscript>
+</section>
+<section class="sheet"><img src="../../assets/hare.webp" alt="Заяц на лугу" loading="lazy"><div><h2>Игра без экрана</h2>
+<p>Нарисуйте уши и перо на разных листках. Можно взять и готовые картинки из комплекта. Разрежьте лист по пунктиру и отдайте обе карточки ребёнку.</p>
+<div class="row"><a href="print-02.pdf" download><svg><use href="#down"/></svg>Скачать лист 2</a><a href="../handbook.pdf#page=9" target="_blank" rel="noopener">Правила игры</a></div>
+</div></section>
+</main>
+<footer class="wrap"><b>Gordey_ap01</b><a href="mailto:gordey.ap01@yandex.ru">gordey.ap01@yandex.ru</a><a href="tel:+79098622998">+7 909 862-29-98</a><a href="../">Игровая мастерская</a></footer>
+<dialog id="viewer" aria-labelledby="selected"><div class="player">
+<div class="hud"><b id="selected"></b><button id="close" aria-label="Закрыть"><svg><use href="#x"/></svg></button></div>
+<div class="display" id="display"></div>
+<div class="controller"><button id="prev" aria-label="Назад">‹</button><span id="counter"></span><button id="next" aria-label="Дальше">›</button><a id="save" download><svg><use href="#down"/></svg>Скачать</a></div>
+</div></dialog>
+</body></html>

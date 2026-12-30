@@ -551,7 +551,7 @@ html.opening-lesson :is(#bar,#home,#book),.delivered :is(#bar,#home,#book,#read)
 <div id="home" class="screen wrap">
 <div class="workshop-files" aria-label="Материалы мастерской">
 <a href="../" class="trainer-link">Буквокруг</a>
-<a href="./handbook.pdf">Пособие · PDF</a>
+<a href="./hare/">Ролик «Заяц и ворона»</a><a href="./handbook.pdf">Пособие · PDF</a>
 <a href="./print.pdf">Для печати · PDF</a>
 <a href="./Gordey_ap01.zip" download>Весь комплект · ZIP</a></div><div class="intro"><div><div class="kicker">Буквокруг &nbsp; / &nbsp; 3–8 лет</div><h1>Поиграем<br>вместе?</h1><p>Выберите одну из 50 игр, настройте занятие и отправьте его на планшет по QR-коду или ссылке.</p><button class="primary" id="first">Начать с зайца <span>→</span></button></div><img data-photo="hare" alt="Заяц на лугу"></div>
 <div class="new-games"><button id="directWindow"><span></span>Найди сочетание в окошке <b>→</b></button><button id="directTales"><span></span>Сказки в картинках <b>→</b></button></div>
@@ -4635,7 +4635,7 @@ document.addEventListener('keydown',e=>{if($('stage').hidden||e.repeat||document
  else if(e.key===' '&&document.activeElement.tagName!=='BUTTON'){e.preventDefault();move(1)}
 });
 initSharing();
-if(received)receiveGame();else list();</script><!-- Nunito
+if(received)receiveGame();else {list();if(new URLSearchParams(location.search).get('game')==='1')$('first').click()}</script><!-- Nunito
 Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
